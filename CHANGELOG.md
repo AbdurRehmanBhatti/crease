@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.3.0+5 — 2026-11-30
+
+### Added
+- **Gully & Tape-Ball Custom Match Rules**: Added a collapsible `Match Rules` section in Quick Match and Create Tournament supporting custom `Players per side` (2–11), `Last Man Stands` solo batting (holding strike on odd runs and over end with a live crease badge), and `Max overs per bowler` quota warnings (`Max Xov` pill + `Bowl anyway` dialog).
+- **Toss Record**: Added 1-tap toss recording (winner + Bat/Bowl) in Quick Match and Tournament fixtures, displayed on the Scorecard Overview and Match Summary Poster PNG.
+- **ICC Free Hit Indicator**: Added automatic Free Hit tracking after no-balls in limited-overs matches (carrying over on wides/penalties/retired-hurt), an animated `FREE HIT · Run out only` pill in Scoring, and auto-defaulting Wicket recording to `Run out`.
+
+### Changed
+- **Batter & Bowler Sheet UX**: Kept Next Batter and Next Bowler sheets open with inline loading spinners until the selection is applied.
+
+### Fixed
+- **HomeScreen Refresh Loop & Scoring Lag**: Fixed a re-entrant `directoryNotifier` loop in `HomeScreen` that caused runaway `get_public_live_count` RPC calls and progressively slowed down scoring after adding players mid-match; added structural snapshot equality, load concurrency guards, and a 30s cooldown on live count fetches.
+- **Rapid-Tap Bowler Bypass**: Added a synchronous ball-recording mutex and bowler-sheet guard so rapid scoring at the end of an over cannot bypass next-bowler selection.
+
 ## 1.2.0+4 — 2026-11-27
 
 ### Added

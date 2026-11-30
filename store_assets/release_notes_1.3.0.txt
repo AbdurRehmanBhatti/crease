@@ -1,0 +1,4 @@
+en-US:
+• Custom Match Rules: set players per side (2–11), Last Man Stands solo batting, and max overs per bowler for gully & tape-ball matches
+• Toss Record & Free Hit: log the toss in 1 tap (shown on scorecards & posters), plus an automatic ICC Free Hit indicator after no-balls
+• Smoother scoring: fixed a background refresh loop causing lag during long matches, prevented rapid-tap over bypass, and added inline loaders on batter/bowler sheets

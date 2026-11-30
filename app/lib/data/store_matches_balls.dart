@@ -268,6 +268,13 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
       if (!matchRawMap.containsKey('venue') && existingLocal.venue != null) {
         config = config.copyWith(venue: existingLocal.venue);
       }
+      if (!matchRawMap.containsKey('toss_winner_side') &&
+          existingLocal.tossWinnerSide != null) {
+        config = config.copyWith(
+          tossWinnerSide: existingLocal.tossWinnerSide,
+          tossDecision: existingLocal.tossDecision,
+        );
+      }
     }
     return config;
   }
@@ -372,6 +379,8 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
       'team_a': match.teamA,
       'team_b': match.teamB,
       'batting_first_side': match.battingFirstSide.name,
+      'toss_winner_side': match.tossWinnerSide?.name,
+      'toss_decision': match.tossDecision?.name,
       'overs_limit': match.oversLimit,
       'players_per_side': match.playersPerSide,
       'last_man_stands': match.lastManStands,

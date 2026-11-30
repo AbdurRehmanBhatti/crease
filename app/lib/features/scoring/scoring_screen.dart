@@ -1208,6 +1208,55 @@ class _ScoringScreenState extends State<ScoringScreen> {
               onRetry: () => _syncInBackground(showFeedback: true),
             ),
 
+            // 1c. Free Hit indicator (limited-overs, after a no-ball)
+            AnimatedSize(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 160),
+              curve: Curves.easeOutCubic,
+              child: inn.isFreeHit
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 2, 20, 4),
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.pitchGreen,
+                            borderRadius:
+                                BorderRadius.circular(CreaseRadius.pill),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.bolt_rounded,
+                                size: 14,
+                                color: c.onPitchGreen,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                'FREE HIT · Run out only',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelMedium
+                                    ?.copyWith(
+                                      color: c.onPitchGreen,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.4,
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+
             // 2. Scoreboard Area (scrollable safeguard for large font scales)
             Expanded(
               child: LayoutBuilder(

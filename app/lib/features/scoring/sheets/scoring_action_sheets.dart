@@ -489,7 +489,10 @@ Future<WicketSheetResult?> showRecordWicketSheet(
   WicketType initialType = WicketType.caught,
 }) async {
   final inn = state.activeInnings;
-  WicketType selectedType = initialType;
+  WicketType selectedType =
+      inn.isFreeHit && initialType != WicketType.retiredHurt
+          ? WicketType.runOut
+          : initialType;
   ExtraType deliveryExtra = ExtraType.none;
   int completedRuns = 0;
   String dismissed = inn.striker;
@@ -539,6 +542,46 @@ Future<WicketSheetResult?> showRecordWicketSheet(
                           ? 'Retire batter (hurt)'
                           : 'Record wicket',
                     ),
+                    if (inn.isFreeHit &&
+                        selectedType != WicketType.retiredHurt) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: c.pitchGreenSoft,
+                          borderRadius:
+                              BorderRadius.circular(CreaseRadius.control - 2),
+                          border: Border.all(
+                            color: c.pitchGreen.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.bolt_rounded,
+                              size: 16,
+                              color: c.pitchGreen,
+                            ),
+                            const SizedBox(width: 7),
+                            Expanded(
+                              child: Text(
+                                'Free hit delivery · Only Run out counts as out',
+                                style: Theme.of(ctx)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      color: c.pitchGreen,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     StatefulBuilder(
                       builder: (ctx, setTypeState) {

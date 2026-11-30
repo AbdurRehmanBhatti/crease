@@ -433,6 +433,16 @@ class _OverviewTab extends StatelessWidget {
                 '${state.config.title} · ${state.config.formatLabel}',
                 style: Theme.of(context).textTheme.labelMedium,
               ),
+              if (state.config.tossSummary != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  state.config.tossSummary!,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: c.inkSecondary,
+                        fontSize: 12,
+                      ),
+                ),
+              ],
               const SizedBox(height: 10),
               for (final inn in state.allInnings)
                 if (inn.legalBalls > 0 ||

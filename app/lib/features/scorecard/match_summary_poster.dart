@@ -64,7 +64,8 @@ class MatchSummaryPoster {
         ? inningsToShow.sublist(inningsToShow.length - 2)
         : inningsToShow;
 
-    const double headerHeight = 168;
+    final tossLine = state.config.tossSummary;
+    final double headerHeight = tossLine != null ? 196 : 168;
     const double cardHeight = 286;
     final double height =
         headerHeight + 36 + (shown.length * (cardHeight + 22)) + 156;
@@ -80,7 +81,7 @@ class MatchSummaryPoster {
 
     // Obsidian editorial top header band
     canvas.drawRect(
-      const Rect.fromLTWH(0, 0, width, headerHeight),
+      Rect.fromLTWH(0, 0, width, headerHeight),
       Paint()..color = const Color(0xFF101315),
     );
 
@@ -121,6 +122,17 @@ class MatchSummaryPoster {
       color: const Color(0xFF9AA4AD),
       maxWidth: 680,
     );
+    if (tossLine != null) {
+      _drawText(
+        canvas,
+        tossLine,
+        const Offset(122, 122),
+        fontSize: 18,
+        weight: FontWeight.w500,
+        color: const Color(0xFF19A96B),
+        maxWidth: 880,
+      );
+    }
 
     // Format tag top-right
     final badgeRect = RRect.fromRectAndRadius(

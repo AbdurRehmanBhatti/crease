@@ -2,6 +2,7 @@ import 'package:crease/data/local_event_store.dart';
 import 'package:crease/domain/cricket_engine.dart';
 import 'package:crease/domain/live_feed.dart';
 import 'package:crease/domain/models.dart';
+import 'package:crease/domain/team_profile.dart';
 import 'package:crease/domain/tournament_engine.dart';
 import 'package:crease/features/live/widgets/live_broadcast_toggle.dart';
 import 'package:crease/theme/crease_theme.dart';
@@ -537,6 +538,79 @@ void main() {
         find.text('Public · Tournament and live matches appear on Crease Live'),
         findsOneWidget,
       );
+    });
+  });
+
+  group('PlayerDirectorySnapshot.contentEquals (loop guard)', () {
+    final now = DateTime(2026, 11, 30);
+
+    PlayerProfile player({
+      required String id,
+      String name = 'Ali',
+      String teamId = 't1',
+      bool archived = false,
+      String? designation,
+    }) =>
+        PlayerProfile(
+          id: id,
+          teamId: teamId,
+          displayName: name,
+          archived: archived,
+          designation: designation,
+          createdAt: now,
+          updatedAt: now,
+        );
+
+    TeamProfile team({
+      required String id,
+      String name = 'Bhatti XI',
+      String? logoUrl,
+    }) =>
+        TeamProfile(
+          id: id,
+          name: name,
+          logoUrl: logoUrl,
+          createdAt: now,
+        );
+
+    test('returns true for rebuilt snapshots with identical content', () {
+      final a = PlayerDirectorySnapshot.fromLists(
+        players: [player(id: 'p1', name: 'Ali')],
+        teams: [team(id: 't1', name: 'Bhatti XI', logoUrl: 'https://x/a.png')],
+      );
+      final b = PlayerDirectorySnapshot.fromLists(
+        players: [player(id: 'p1', name: 'Ali')],
+        teams: [team(id: 't1', name: 'Bhatti XI', logoUrl: 'https://x/a.png')],
+      );
+      expect(a.contentEquals(b), isTrue);
+    });
+
+    test('returns false when player name, archived state, or team changes', () {
+      final base = PlayerDirectorySnapshot.fromLists(
+        players: [player(id: 'p1', name: 'Ali')],
+        teams: [team(id: 't1', name: 'Bhatti XI')],
+      );
+      final renamedPlayer = PlayerDirectorySnapshot.fromLists(
+        players: [player(id: 'p1', name: 'Hamza')],
+        teams: [team(id: 't1', name: 'Bhatti XI')],
+      );
+      final archivedPlayer = PlayerDirectorySnapshot.fromLists(
+        players: [player(id: 'p1', name: 'Ali', archived: true)],
+        teams: [team(id: 't1', name: 'Bhatti XI')],
+      );
+      final renamedTeam = PlayerDirectorySnapshot.fromLists(
+        players: [player(id: 'p1', name: 'Ali')],
+        teams: [team(id: 't1', name: 'Lahore XI')],
+      );
+      final addedLogo = PlayerDirectorySnapshot.fromLists(
+        players: [player(id: 'p1', name: 'Ali')],
+        teams: [team(id: 't1', name: 'Bhatti XI', logoUrl: 'https://x/a.png')],
+      );
+
+      expect(base.contentEquals(renamedPlayer), isFalse);
+      expect(base.contentEquals(archivedPlayer), isFalse);
+      expect(base.contentEquals(renamedTeam), isFalse);
+      expect(base.contentEquals(addedLogo), isFalse);
     });
   });
 }

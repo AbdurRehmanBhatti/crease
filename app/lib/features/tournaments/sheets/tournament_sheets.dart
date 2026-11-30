@@ -5,14 +5,16 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../config/app_links.dart';
 import '../../../data/local_event_store.dart';
+import '../../../domain/models.dart';
 import '../../../domain/tournament_engine.dart';
 import '../../../theme/crease_theme.dart';
 import '../../../widgets/crease_ui.dart';
 import '../../../widgets/glass_surface.dart';
 
 /// Fast 2-tap toss sheet for starting any scheduled League or Knockout fixture.
-/// Returns the chosen batting-first team name, or `null` if cancelled.
-Future<String?> showStartFixtureSheet(
+/// Returns the chosen batting-first team + optional toss winner/decision, or `null` if cancelled.
+Future<({String battingFirst, String? tossWinner, TossDecision? tossDecision})?>
+    showStartFixtureSheet(
   BuildContext context, {
   required Tournament tournament,
   required ScheduledFixture fixture,
@@ -21,6 +23,7 @@ Future<String?> showStartFixtureSheet(
   final teamA = fixture.teamA!;
   final teamB = fixture.teamB!;
   String battingFirst = teamA;
+  String? tossWinner;
 
   final confirmed = await showModalBottomSheet<bool>(
     context: context,
@@ -49,7 +52,8 @@ Future<String?> showStartFixtureSheet(
                 children: [
                   CreaseSheetHeader(
                     title: '${fixture.label} · ${fixture.stage.label}',
-                    subtitle: 'Select which team won the toss and bats first.',
+                    subtitle:
+                        'Select which team bats first and (optionally) the toss winner.',
                   ),
                   const SizedBox(height: 16),
                   Container(
@@ -109,6 +113,64 @@ Future<String?> showStartFixtureSheet(
                       (value: teamB, label: teamB, icon: null),
                     ],
                   ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Text(
+                        'Toss winner (optional)',
+                        style: Theme.of(ctx).textTheme.labelMedium,
+                      ),
+                      const Spacer(),
+                      if (tossWinner != null)
+                        Text(
+                          tossWinner == battingFirst
+                              ? 'Chose to bat'
+                              : 'Chose to bowl',
+                          style: Theme.of(ctx).textTheme.labelSmall?.copyWith(
+                                color: c.pitchGreen,
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      for (final team in [teamA, teamB]) ...[
+                        Expanded(
+                          child: ChoiceChip(
+                            label: Center(
+                              child: Text(
+                                team,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            selected: tossWinner == team,
+                            selectedColor: c.pitchGreen,
+                            showCheckmark: false,
+                            labelStyle: TextStyle(
+                              color: tossWinner == team
+                                  ? c.onPitchGreen
+                                  : c.inkPrimary,
+                              fontWeight: tossWinner == team
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                            side: BorderSide(
+                              color: tossWinner == team
+                                  ? c.pitchGreen
+                                  : c.hairline,
+                            ),
+                            onSelected: (_) => setModalState(() {
+                              tossWinner = tossWinner == team ? null : team;
+                            }),
+                          ),
+                        ),
+                        if (team == teamA) const SizedBox(width: 8),
+                      ],
+                    ],
+                  ),
                   const SizedBox(height: 20),
                   FilledButton(
                     onPressed: () => Navigator.pop(ctx, true),
@@ -125,7 +187,15 @@ Future<String?> showStartFixtureSheet(
     },
   );
 
-  return confirmed == true ? battingFirst : null;
+  if (confirmed != true) return null;
+  final decision = tossWinner == null
+      ? null
+      : (tossWinner == battingFirst ? TossDecision.bat : TossDecision.bowl);
+  return (
+    battingFirst: battingFirst,
+    tossWinner: tossWinner,
+    tossDecision: decision,
+  );
 }
 
 /// Symmetrical ad-hoc match picker for Open tournaments (auto-swaps if the

@@ -91,6 +91,27 @@ enum MatchSide {
 
   static MatchSide fromName(String? value) =>
       value == 'b' ? MatchSide.b : MatchSide.a;
+
+  static MatchSide? fromNullableName(String? value) {
+    final clean = value?.trim().toLowerCase();
+    if (clean == 'a') return MatchSide.a;
+    if (clean == 'b') return MatchSide.b;
+    return null;
+  }
+}
+
+enum TossDecision {
+  bat,
+  bowl;
+
+  String get label => this == TossDecision.bat ? 'bat' : 'bowl';
+
+  static TossDecision? fromNullableName(String? value) {
+    final clean = value?.trim().toLowerCase();
+    if (clean == 'bat') return TossDecision.bat;
+    if (clean == 'bowl') return TossDecision.bowl;
+    return null;
+  }
 }
 
 /// Controls whether a match or tournament is link-only (`unlisted`, default)
@@ -129,6 +150,8 @@ class MatchConfig {
     this.maxOversPerBowler,
     required this.formatLabel,
     this.battingFirstSide = MatchSide.a,
+    this.tossWinnerSide,
+    this.tossDecision,
     this.openingStriker1Id,
     this.openingNonStriker1Id,
     this.openingBowler1Id,
@@ -162,6 +185,8 @@ class MatchConfig {
   final int? maxOversPerBowler;
   final String formatLabel;
   final MatchSide battingFirstSide;
+  final MatchSide? tossWinnerSide;
+  final TossDecision? tossDecision;
   final String? openingStriker1Id;
   final String? openingNonStriker1Id;
   final String? openingBowler1Id;
@@ -199,6 +224,15 @@ class MatchConfig {
       teamA.trim().toLowerCase() == teamB.trim().toLowerCase();
 
   String get title => '$teamA v $teamB';
+
+  /// Broadcast-style toss line (e.g. "Lahore Lions won the toss and elected to bat"),
+  /// or `null` when no toss was recorded.
+  String? get tossSummary {
+    if (tossWinnerSide == null || tossDecision == null) return null;
+    final winner = teamNameForSide(tossWinnerSide!).trim();
+    if (winner.isEmpty) return null;
+    return '$winner won the toss and elected to ${tossDecision!.label}';
+  }
 
   /// Matches abandoned due to rain / mutual agreement encode `-1` in `declaredInnings`.
   bool get isAbandoned => declaredInnings.contains(-1);
@@ -300,6 +334,9 @@ class MatchConfig {
     bool clearMaxOversPerBowler = false,
     String? formatLabel,
     MatchSide? battingFirstSide,
+    MatchSide? tossWinnerSide,
+    TossDecision? tossDecision,
+    bool clearToss = false,
     String? openingStriker1Id,
     String? openingNonStriker1Id,
     String? openingBowler1Id,
@@ -331,6 +368,9 @@ class MatchConfig {
             : (maxOversPerBowler ?? this.maxOversPerBowler),
         formatLabel: formatLabel ?? this.formatLabel,
         battingFirstSide: battingFirstSide ?? this.battingFirstSide,
+        tossWinnerSide:
+            clearToss ? null : (tossWinnerSide ?? this.tossWinnerSide),
+        tossDecision: clearToss ? null : (tossDecision ?? this.tossDecision),
         openingStriker1Id: openingStriker1Id ?? this.openingStriker1Id,
         openingNonStriker1Id: openingNonStriker1Id ?? this.openingNonStriker1Id,
         openingBowler1Id: openingBowler1Id ?? this.openingBowler1Id,
@@ -362,6 +402,8 @@ class MatchConfig {
         'team_a_id': teamAId,
         'team_b_id': teamBId,
         'batting_first_side': battingFirstSide.name,
+        'toss_winner_side': tossWinnerSide?.name,
+        'toss_decision': tossDecision?.name,
         'overs_limit': oversLimit,
         'players_per_side': playersPerSide,
         'last_man_stands': lastManStands ? 1 : 0,
@@ -459,6 +501,10 @@ class MatchConfig {
         teamAId: _cleanNullableId(map['team_a_id']),
         teamBId: _cleanNullableId(map['team_b_id']),
         battingFirstSide: MatchSide.fromName(map['batting_first_side'] as String?),
+        tossWinnerSide:
+            MatchSide.fromNullableName(map['toss_winner_side'] as String?),
+        tossDecision:
+            TossDecision.fromNullableName(map['toss_decision'] as String?),
         oversLimit: (map['overs_limit']! as num).toInt(),
         playersPerSide: ((map['players_per_side'] as num?) ?? 11).toInt(),
         lastManStands: _decodeBool(map['last_man_stands']),
@@ -818,6 +864,7 @@ class DerivedInningsState {
     required this.isComplete,
     this.isDeclared = false,
     this.isLastManStanding = false,
+    this.isFreeHit = false,
     this.target,
   });
 
@@ -850,6 +897,7 @@ class DerivedInningsState {
   final bool isComplete;
   final bool isDeclared;
   final bool isLastManStanding;
+  final bool isFreeHit;
   final int? target;
 
   int get extrasTotal => wides + noBalls + byes + legByes;

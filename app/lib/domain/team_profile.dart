@@ -277,6 +277,40 @@ class PlayerDirectorySnapshot {
       teamLogosById: Map.unmodifiable(tLogos),
     );
   }
+
+  /// Structural equality check used by [LocalEventStore.refreshDirectory] so
+  /// rebuilding an identical snapshot does not spuriously notify listeners.
+  bool contentEquals(PlayerDirectorySnapshot other) {
+    if (identical(this, other)) return true;
+    if (playersById.length != other.playersById.length ||
+        teamNamesById.length != other.teamNamesById.length ||
+        teamLogosById.length != other.teamLogosById.length) {
+      return false;
+    }
+    for (final entry in teamNamesById.entries) {
+      if (other.teamNamesById[entry.key] != entry.value) return false;
+    }
+    for (final entry in teamLogosById.entries) {
+      if (other.teamLogosById[entry.key] != entry.value) return false;
+    }
+    for (final entry in playersById.entries) {
+      final b = other.playersById[entry.key];
+      if (b == null) return false;
+      final a = entry.value;
+      if (a.displayName != b.displayName ||
+          a.teamId != b.teamId ||
+          a.userId != b.userId ||
+          a.isClaimed != b.isClaimed ||
+          a.archived != b.archived ||
+          a.designation != b.designation ||
+          a.memberRole != b.memberRole ||
+          a.avatarUrl != b.avatarUrl ||
+          a.role != b.role) {
+        return false;
+      }
+    }
+    return true;
+  }
 }
 
 @immutable

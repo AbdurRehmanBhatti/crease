@@ -34,12 +34,17 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final _resumeThrottle = ResumeSyncThrottle();
+  final _liveCountThrottle =
+      ResumeSyncThrottle(cooldown: const Duration(seconds: 30));
   List<DerivedMatchState> _matches = [];
   List<Tournament> _tournaments = [];
   List<TeamProfile> _teams = [];
   Map<String, List<String>> _knownRosters = {};
   UserProfile _profile = const UserProfile();
   bool _loading = true;
+  bool _loadingMatches = false;
+  bool _reloadMatchesQueued = false;
+  bool _fetchingPublicLiveCount = false;
   int _navIndex = 0;
   int _publicLiveCount = 0;
   bool _refreshingRostersOnResume = false;
@@ -81,7 +86,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _onDirectoryChanged() {
     if (!mounted || _loading) return;
-    _loadMatches();
+    _loadMatches(refreshDirectory: false, refreshLiveCount: false);
   }
 
   Map<String, List<String>> _deriveKnownRosters(
@@ -138,36 +143,66 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return rosters;
   }
 
-  Future<void> _loadMatches() async {
-    final store = LocalEventStore.instance;
-    await store.refreshDirectory();
-    final configs = await store.listMatches();
-    final tournaments = await store.listTournaments();
-    final teams = await store.listTeams();
-    final profile = await store.getUserProfile();
-    final derived = <DerivedMatchState>[];
-    for (final cfg in configs) {
-      final events = await store.getBallEvents(cfg.id);
-      derived.add(store.deriveMatch(cfg, events));
+  Future<void> _loadMatches({
+    bool refreshDirectory = true,
+    bool refreshLiveCount = true,
+  }) async {
+    if (_loadingMatches) {
+      _reloadMatchesQueued = true;
+      return;
     }
-    final knownRosters = _deriveKnownRosters(teams, tournaments, derived);
-    if (!mounted) return;
-    setState(() {
-      _matches = derived;
-      _tournaments = tournaments;
-      _teams = teams;
-      _knownRosters = knownRosters;
-      _profile = profile;
-      _loading = false;
-    });
-    _refreshPublicLiveCount();
+    _loadingMatches = true;
+    try {
+      final store = LocalEventStore.instance;
+      if (refreshDirectory) {
+        await store.refreshDirectory();
+      }
+      final configs = await store.listMatches();
+      final tournaments = await store.listTournaments();
+      final teams = await store.listTeams();
+      final profile = await store.getUserProfile();
+      final derived = <DerivedMatchState>[];
+      for (final cfg in configs) {
+        final events = await store.getBallEvents(cfg.id);
+        derived.add(store.deriveMatch(cfg, events));
+      }
+      final knownRosters = _deriveKnownRosters(teams, tournaments, derived);
+      if (!mounted) return;
+      setState(() {
+        _matches = derived;
+        _tournaments = tournaments;
+        _teams = teams;
+        _knownRosters = knownRosters;
+        _profile = profile;
+        _loading = false;
+      });
+      if (refreshLiveCount) {
+        unawaited(_refreshPublicLiveCount());
+      }
+    } finally {
+      _loadingMatches = false;
+      if (_reloadMatchesQueued && mounted) {
+        _reloadMatchesQueued = false;
+        unawaited(
+          _loadMatches(refreshDirectory: false, refreshLiveCount: false),
+        );
+      }
+    }
   }
 
-  Future<void> _refreshPublicLiveCount() async {
-    final count = await LocalEventStore.instance.fetchPublicLiveCount();
-    if (!mounted) return;
-    if (count != _publicLiveCount) {
-      setState(() => _publicLiveCount = count);
+  Future<void> _refreshPublicLiveCount({bool force = false}) async {
+    if (_fetchingPublicLiveCount) return;
+    if (!force && !_liveCountThrottle.shouldSync()) return;
+    _fetchingPublicLiveCount = true;
+    try {
+      final count = await LocalEventStore.instance.fetchPublicLiveCount();
+      _liveCountThrottle.markSynced();
+      if (!mounted) return;
+      if (count != _publicLiveCount) {
+        setState(() => _publicLiveCount = count);
+      }
+    } finally {
+      _fetchingPublicLiveCount = false;
     }
   }
 
@@ -202,7 +237,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
         ),
       );
-    _refreshPublicLiveCount();
+    unawaited(_refreshPublicLiveCount(force: true));
   }
 
   Future<void> _refreshProfileOnly() async {

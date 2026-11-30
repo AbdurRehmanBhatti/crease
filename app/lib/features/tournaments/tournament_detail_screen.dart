@@ -189,6 +189,8 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
     required String bowlingFirst,
     required MatchStage stage,
     int? fixtureIndex,
+    MatchSide? tossWinnerSide,
+    TossDecision? tossDecision,
   }) async {
     final entryA = tournament.entryForName(battingFirst);
     final entryB = tournament.entryForName(bowlingFirst);
@@ -207,6 +209,8 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
       teamAId: entryA?.teamId,
       teamBId: entryB?.teamId,
       battingFirstSide: MatchSide.a,
+      tossWinnerSide: tossWinnerSide,
+      tossDecision: tossDecision,
       oversLimit: tournament.oversLimit,
       playersPerSide: tournament.playersPerSide,
       lastManStands: tournament.lastManStands,
@@ -234,20 +238,26 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
   Future<void> _openStartFixtureSheet(ScheduledFixture fixture) async {
     final t = _tournament;
     if (t == null || fixture.teamA == null || fixture.teamB == null) return;
-    final battingFirst = await showStartFixtureSheet(
+    final picked = await showStartFixtureSheet(
       context,
       tournament: t,
       fixture: fixture,
     );
-    if (battingFirst == null) return;
+    if (picked == null) return;
+    final battingFirst = picked.battingFirst;
     final bowlingFirst =
         battingFirst == fixture.teamA ? fixture.teamB! : fixture.teamA!;
+    final tossWinnerSide = picked.tossWinner == null
+        ? null
+        : (picked.tossWinner == battingFirst ? MatchSide.a : MatchSide.b);
     await _launchMatch(
       tournament: t,
       battingFirst: battingFirst,
       bowlingFirst: bowlingFirst,
       stage: fixture.stage,
       fixtureIndex: fixture.fixtureIndex,
+      tossWinnerSide: tossWinnerSide,
+      tossDecision: picked.tossDecision,
     );
   }
 

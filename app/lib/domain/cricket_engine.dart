@@ -681,6 +681,7 @@ class CricketEngine {
       isComplete: state.isComplete,
       isDeclared: state.isDeclared,
       isLastManStanding: state.isLastManStanding,
+      isFreeHit: state.isFreeHit,
       target: state.target,
     );
   }
@@ -934,6 +935,22 @@ class CricketEngine {
         wickets == playersPerSide - 1 &&
         strikerId.isNotEmpty;
 
+    // ICC Free Hit rule (limited-overs only): triggered by a no-ball,
+    // carries over across wides / penalty / retired hurt, and is consumed
+    // once any legal delivery is bowled or the innings finishes.
+    var isFreeHit = false;
+    if (!isComplete && oversLimit > 0) {
+      for (final ball in events.reversed) {
+        if (ball.extraType == ExtraType.penalty ||
+            ball.extraType == ExtraType.wide ||
+            (ball.isWicket && ball.wicketType == WicketType.retiredHurt)) {
+          continue;
+        }
+        isFreeHit = ball.extraType == ExtraType.noBall;
+        break;
+      }
+    }
+
     return DerivedInningsState(
       inningsNumber: inningsNumber,
       battingTeam: battingTeam,
@@ -965,6 +982,7 @@ class CricketEngine {
       isComplete: isComplete,
       isDeclared: isDeclared,
       isLastManStanding: isLastManStanding,
+      isFreeHit: isFreeHit,
       target: target,
     );
   }

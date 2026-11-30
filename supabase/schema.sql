@@ -130,6 +130,8 @@ create table public.matches (
   team_a text not null,
   team_b text not null,
   batting_first_side text not null check (batting_first_side in ('a', 'b')),
+  toss_winner_side text check (toss_winner_side is null or toss_winner_side in ('a', 'b')),
+  toss_decision text check (toss_decision is null or toss_decision in ('bat', 'bowl')),
   overs_limit smallint not null check (overs_limit >= 0),
   players_per_side smallint not null default 11 check (players_per_side between 2 and 15),
   last_man_stands boolean not null default false,

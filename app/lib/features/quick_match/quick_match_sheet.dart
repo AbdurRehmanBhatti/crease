@@ -68,6 +68,7 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
   int _playersPerSide = 11;
   bool _lastManStands = false;
   int? _maxOversPerBowler;
+  MatchSide? _tossWinnerSide;
   bool _isCustomOvers = false;
   bool _isTestMatch = false;
   bool _showPlayers = false;
@@ -147,6 +148,10 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
       _teamBLocation = prevALoc;
       _teamBRoster = prevARoster;
       _teamBSquad = prevASquad;
+      if (_tossWinnerSide != null) {
+        _tossWinnerSide =
+            _tossWinnerSide == MatchSide.a ? MatchSide.b : MatchSide.a;
+      }
       _strikerCtrl.clear();
       _nonStrikerCtrl.clear();
       _bowlerCtrl.clear();
@@ -942,6 +947,12 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
       teamAId: _teamAId,
       teamBId: _teamBId,
       battingFirstSide: MatchSide.a,
+      tossWinnerSide: _tossWinnerSide,
+      tossDecision: _tossWinnerSide == null
+          ? null
+          : (_tossWinnerSide == MatchSide.a
+              ? TossDecision.bat
+              : TossDecision.bowl),
       oversLimit: oversLimit,
       playersPerSide: _playersPerSide,
       lastManStands: _lastManStands,
@@ -1059,6 +1070,17 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
                     ],
                   ),
                 ),
+                if (canStart) ...[
+                  const SizedBox(height: 12),
+                  _QuickTossRow(
+                    teamA: _teamA!,
+                    teamB: _teamB!,
+                    tossWinnerSide: _tossWinnerSide,
+                    onSelect: (side) => setState(() {
+                      _tossWinnerSide = _tossWinnerSide == side ? null : side;
+                    }),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 Text(
                   'Format / overs',
@@ -1527,6 +1549,135 @@ class _PlayerSelectorField extends StatelessWidget {
               color: c.inkSecondary,
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickTossRow extends StatelessWidget {
+  const _QuickTossRow({
+    required this.teamA,
+    required this.teamB,
+    required this.tossWinnerSide,
+    required this.onSelect,
+  });
+
+  final String teamA;
+  final String teamB;
+  final MatchSide? tossWinnerSide;
+  final ValueChanged<MatchSide> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.crease;
+    final summary = tossWinnerSide == null
+        ? 'Optional · Tap who won the toss'
+        : tossWinnerSide == MatchSide.a
+            ? '$teamA won & chose to bat'
+            : '$teamB won & chose to bowl';
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      decoration: BoxDecoration(
+        color: c.surfaceKey,
+        borderRadius: BorderRadius.circular(CreaseRadius.control),
+        border: Border.all(
+          color: tossWinnerSide != null
+              ? c.pitchGreen.withValues(alpha: 0.45)
+              : c.hairline,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                'Toss',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: c.inkPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  summary,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: tossWinnerSide != null
+                            ? c.pitchGreen
+                            : c.inkSecondary,
+                        fontSize: 11.5,
+                        fontWeight: tossWinnerSide != null
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                      ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _TossChoicePill(
+                  label: teamA,
+                  selected: tossWinnerSide == MatchSide.a,
+                  onTap: () => onSelect(MatchSide.a),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _TossChoicePill(
+                  label: teamB,
+                  selected: tossWinnerSide == MatchSide.b,
+                  onTap: () => onSelect(MatchSide.b),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TossChoicePill extends StatelessWidget {
+  const _TossChoicePill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.crease;
+    return CreasePressable(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(CreaseRadius.badge + 2),
+      child: Container(
+        height: 36,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: selected ? c.pitchGreen : c.surfaceSheet,
+          borderRadius: BorderRadius.circular(CreaseRadius.badge + 2),
+          border: Border.all(color: selected ? c.pitchGreen : c.hairline),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: selected ? c.onPitchGreen : c.inkPrimary,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              ),
         ),
       ),
     );

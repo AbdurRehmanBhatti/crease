@@ -112,7 +112,7 @@ class LocalEventStore {
     final fullPath = p.join(dbPath, 'crease_events.db');
     _db = await openDatabase(
       fullPath,
-      version: 18,
+      version: 19,
       onCreate: (db, version) async => _createV15Schema(db),
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 15) {
@@ -150,6 +150,10 @@ class LocalEventStore {
             await db.execute(
               'ALTER TABLE matches ADD COLUMN max_overs_per_bowler INTEGER',
             );
+          }
+          if (oldVersion < 19) {
+            await db.execute('ALTER TABLE matches ADD COLUMN toss_winner_side TEXT');
+            await db.execute('ALTER TABLE matches ADD COLUMN toss_decision TEXT');
           }
         }
       },
@@ -247,6 +251,8 @@ class LocalEventStore {
         team_a_id TEXT,
         team_b_id TEXT,
         batting_first_side TEXT NOT NULL DEFAULT 'a',
+        toss_winner_side TEXT,
+        toss_decision TEXT,
         overs_limit INTEGER NOT NULL,
         players_per_side INTEGER NOT NULL,
         last_man_stands INTEGER NOT NULL DEFAULT 0,
@@ -338,8 +344,10 @@ class LocalEventStore {
       players: players,
       teams: teams,
     );
-    directoryNotifier.value = snapshot;
-    return snapshot;
+    if (!directoryNotifier.value.contentEquals(snapshot)) {
+      directoryNotifier.value = snapshot;
+    }
+    return directoryNotifier.value;
   }
 
   /// Derives a [DerivedMatchState] using the current [PlayerDirectorySnapshot].

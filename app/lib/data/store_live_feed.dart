@@ -88,6 +88,7 @@ extension LocalEventStoreLiveFeed on LocalEventStore {
       'status': statusStr,
       'active_innings': derived.activeInningsNumber,
       'batting_side': derived.activeInnings.battingSide.name,
+      'winner_side': derived.winnerSide?.name,
       'inn1_batting_side': inn1.battingSide.name,
       'inn1_runs': inn1.totalRuns,
       'inn1_wickets': inn1.wickets,
@@ -168,6 +169,7 @@ extension LocalEventStoreLiveFeed on LocalEventStore {
     await saveTournament(updated);
 
     final db = await database;
+    _invalidateDerivedCache();
     await db.update(
       'matches',
       {'visibility': visibility.name, 'synced': 0},

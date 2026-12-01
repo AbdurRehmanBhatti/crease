@@ -150,6 +150,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
         final unlockedEarly = await store.isTournamentKnockoutsUnlockedEarly(
           widget.tournamentId,
         );
+        await store.hydratePendingTournamentMatches(widget.tournamentId);
         final matchConfigs =
             await store.listMatchesForTournament(widget.tournamentId);
         final derived = <DerivedMatchState>[];

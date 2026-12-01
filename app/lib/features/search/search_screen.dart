@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../data/local_event_store.dart';
+import '../../domain/match_summary.dart';
 import '../../domain/models.dart';
 import '../../domain/stats_engine.dart';
 import '../../domain/team_profile.dart';
@@ -23,12 +24,18 @@ enum _SearchFilter { all, matches, teams, tournaments, players }
 class SearchScreen extends StatefulWidget {
   const SearchScreen({
     super.key,
-    required this.localMatches,
+    this.localMatches = const [],
+    this.localMatchSummaries,
+    this.localPlayerStats,
+    this.onSummariesLoaded,
     required this.localTeams,
     required this.localTournaments,
   });
 
   final List<DerivedMatchState> localMatches;
+  final List<MatchSummaryEntry>? localMatchSummaries;
+  final List<PlayerCareerStats>? localPlayerStats;
+  final ValueChanged<List<MatchSummaryEntry>>? onSummariesLoaded;
   final List<TeamProfile> localTeams;
   final List<Tournament> localTournaments;
 
@@ -46,7 +53,8 @@ class _SearchScreenState extends State<SearchScreen> {
   int _seq = 0;
   bool _searchingRemote = false;
 
-  late final List<PlayerCareerStats> _localPlayerStats;
+  late List<MatchSummaryEntry> _localMatchEntries;
+  late List<PlayerCareerStats> _localPlayerStats;
   late final Map<String, List<String>> _localPlayerTeams;
 
   List<
@@ -89,12 +97,29 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void initState() {
     super.initState();
-    final realMatches =
-        widget.localMatches.where((m) => !m.config.isDemo).toList();
-    _localPlayerStats = LocalEventStore.instance.deriveStats(
-      realMatches.isNotEmpty ? realMatches : widget.localMatches,
-      excludeDemo: realMatches.isNotEmpty,
-    );
+    final needSummaries =
+        widget.localMatchSummaries == null && widget.localMatches.isEmpty;
+    final needStats =
+        widget.localPlayerStats == null && widget.localMatches.isEmpty;
+
+    _localMatchEntries = widget.localMatchSummaries ??
+        (widget.localMatches.isNotEmpty
+            ? widget.localMatches.map(MatchSummaryEntry.fromDerived).toList()
+            : const []);
+
+    if (widget.localPlayerStats != null) {
+      _localPlayerStats = widget.localPlayerStats!;
+    } else if (widget.localMatches.isNotEmpty) {
+      final realMatches =
+          widget.localMatches.where((m) => !m.config.isDemo).toList();
+      _localPlayerStats = LocalEventStore.instance.deriveStats(
+        realMatches.isNotEmpty ? realMatches : widget.localMatches,
+        excludeDemo: realMatches.isNotEmpty,
+      );
+    } else {
+      _localPlayerStats = const [];
+    }
+
     _localPlayerTeams = <String, List<String>>{};
     for (final t in widget.localTeams) {
       for (final p in t.players) {
@@ -104,6 +129,40 @@ class _SearchScreenState extends State<SearchScreen> {
         if (!list.contains(t.name)) list.add(t.name);
       }
     }
+
+    if (needSummaries || needStats) {
+      unawaited(
+        _loadLocalSearchIndex(
+          loadSummaries: needSummaries,
+          loadStats: needStats,
+        ),
+      );
+    }
+  }
+
+  Future<void> _loadLocalSearchIndex({
+    required bool loadSummaries,
+    required bool loadStats,
+  }) async {
+    final store = LocalEventStore.instance;
+    final summariesFuture =
+        loadSummaries ? store.loadAllSummariesLightweight() : null;
+    final statsFuture = loadStats
+        ? store.getRealMatchCounts().then(
+              (c) => store.getCareerStats(excludeDemo: c.nonScheduled > 0),
+            )
+        : null;
+
+    final summaries = summariesFuture != null ? await summariesFuture : null;
+    final stats = statsFuture != null ? await statsFuture : null;
+    if (summaries != null) {
+      widget.onSummariesLoaded?.call(summaries);
+    }
+    if (!mounted) return;
+    setState(() {
+      if (summaries != null) _localMatchEntries = summaries;
+      if (stats != null) _localPlayerStats = stats;
+    });
   }
 
   @override
@@ -137,7 +196,7 @@ class _SearchScreenState extends State<SearchScreen> {
     _debounce = Timer(const Duration(milliseconds: 300), () async {
       final store = LocalEventStore.instance;
       final localTeamIds = {for (final t in widget.localTeams) t.id};
-      final localMatchIds = {for (final m in widget.localMatches) m.config.id};
+      final localMatchIds = {for (final m in _localMatchEntries) m.config.id};
       final localTourneyIds = {for (final t in widget.localTournaments) t.id};
 
       final results = await Future.wait([
@@ -222,7 +281,7 @@ class _SearchScreenState extends State<SearchScreen> {
           role: role,
           avatarUrl: avatarUrl,
           teams: teams,
-          matches: widget.localMatches,
+          matches: widget.localMatches.isNotEmpty ? widget.localMatches : null,
         ),
       ),
     );
@@ -235,8 +294,8 @@ class _SearchScreenState extends State<SearchScreen> {
     final q = raw.toLowerCase();
 
     final localMatches = q.isEmpty
-        ? const <DerivedMatchState>[]
-        : widget.localMatches
+        ? const <MatchSummaryEntry>[]
+        : _localMatchEntries
             .where((m) =>
                 !m.config.isDemo &&
                 (m.config.teamA.toLowerCase().contains(q) ||
@@ -467,23 +526,24 @@ class _SearchScreenState extends State<SearchScreen> {
                                   name: m.config.teamA,
                                   teamId: m.config.teamAId,
                                   size: 38,
-                                  highlighted: m.status == MatchStatus.live,
+                                  highlighted: m.summary.status == MatchStatus.live,
                                 ),
                                 title: '${m.config.teamA} v ${m.config.teamB}',
-                                subtitle: m.status == MatchStatus.live
+                                subtitle: m.summary.status == MatchStatus.live
                                     ? 'Live · ${m.config.formatLabel}'
-                                    : m.status == MatchStatus.scheduled &&
+                                    : m.summary.status == MatchStatus.scheduled &&
                                             m.config.scheduledAt != null
                                         ? 'Upcoming · ${MatchConfig.formatScheduledCompact(m.config.scheduledAt!)}'
-                                        : (m.resultSummary ??
+                                        : (m.summary.resultSummary ??
                                             m.config.formatLabel),
                                 onTap: () => Navigator.of(context).push(
                                   MaterialPageRoute(
-                                    builder: (_) => m.status == MatchStatus.live
-                                        ? ScoringScreen(matchId: m.config.id)
-                                        : ScorecardScreen(
-                                            matchId: m.config.id,
-                                          ),
+                                    builder: (_) =>
+                                        m.summary.status == MatchStatus.live
+                                            ? ScoringScreen(matchId: m.config.id)
+                                            : ScorecardScreen(
+                                                matchId: m.config.id,
+                                              ),
                                   ),
                                 ),
                               ),
@@ -530,6 +590,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                       savedProfile: t,
                                       initialRoster: t.players,
                                       matches: widget.localMatches,
+                                      matchSummaries: _localMatchEntries,
                                     ),
                                   ),
                                 ),
@@ -568,6 +629,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                       initialRoster:
                                           rt.squad.map((p) => p.displayName).toList(),
                                       matches: widget.localMatches,
+                                      matchSummaries: _localMatchEntries,
                                       readOnlyPublic: true,
                                     ),
                                   ),

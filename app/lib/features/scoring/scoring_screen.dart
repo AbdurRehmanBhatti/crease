@@ -149,6 +149,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
 
   Future<void> _load() async {
     final store = LocalEventStore.instance;
+    await store.ensureMatchBallsHydrated(widget.matchId);
     final config = await store.getMatch(widget.matchId);
     final events = await store.getBallEvents(widget.matchId);
     if (!mounted) return;

@@ -7,7 +7,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../data/local_event_store.dart';
 import '../../domain/guest_sync_guards.dart';
-import '../../domain/models.dart';
 import '../../domain/roster_sync_planner.dart';
 import '../../domain/stats_engine.dart';
 import '../../domain/team_profile.dart';
@@ -84,18 +83,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final profile = await store.getUserProfile();
     final teams = await store.listTeams();
     final myTeam = teams.where((t) => t.isMyTeam).firstOrNull;
-    final configs = await store.listMatches();
-    final derived = <DerivedMatchState>[];
-    for (final cfg in configs) {
-      final events = await store.getBallEvents(cfg.id);
-      derived.add(store.deriveMatch(cfg, events));
-    }
-
-    final realMatches = derived.where((m) => !m.config.isDemo).toList();
-    final statsPool = realMatches.isNotEmpty ? realMatches : derived;
-    final allStats = store.deriveStats(
-      statsPool,
-      excludeDemo: realMatches.isNotEmpty,
+    final realCounts = await store.getRealMatchCounts();
+    final allStats = await store.getCareerStats(
+      excludeDemo: realCounts.nonScheduled > 0,
     );
 
     final currentUid = _currentUser?.id;
@@ -129,7 +119,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _myTeam = myTeam;
       _myStats = myStats;
       _teamLinkOptions = teamLinkOptions;
-      _matchCount = realMatches.length;
+      _matchCount = realCounts.total;
       _loading = false;
     });
   }

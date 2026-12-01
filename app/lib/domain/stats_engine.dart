@@ -372,14 +372,26 @@ class PlayerMatchContribution {
   const PlayerMatchContribution({
     required this.match,
     required this.opponent,
+    this.playerSide,
     this.batLabel,
     this.bowlLabel,
+    this.batRuns,
+    this.batBalls,
+    this.bowlWickets,
+    this.bowlRuns,
+    this.bowlBalls,
   });
 
   final DerivedMatchState match;
   final String opponent;
+  final MatchSide? playerSide;
   final String? batLabel;
   final String? bowlLabel;
+  final int? batRuns;
+  final int? batBalls;
+  final int? bowlWickets;
+  final int? bowlRuns;
+  final int? bowlBalls;
 }
 
 @immutable
@@ -546,8 +558,14 @@ extension StatsEnginePlayerProfile on StatsEngine {
         PlayerMatchContribution(
           match: m,
           opponent: opponent,
+          playerSide: playerSide,
           batLabel: batLabel,
           bowlLabel: bowlLabel,
+          batRuns: batted ? batRuns : null,
+          batBalls: batted ? batBalls : null,
+          bowlWickets: bowled ? bowlWkts : null,
+          bowlRuns: bowled ? bowlRuns : null,
+          bowlBalls: bowled ? bowlBalls : null,
         ),
       );
 

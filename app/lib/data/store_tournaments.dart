@@ -296,8 +296,21 @@ extension LocalEventStoreTournaments on LocalEventStore {
 
   Future<void> deleteTournament(String tournamentId) async {
     final db = await database;
+    _invalidateDerivedCache();
     await db.update(
       'matches',
+      {'tournament_id': null},
+      where: 'tournament_id = ?',
+      whereArgs: [tournamentId],
+    );
+    await db.update(
+      'match_summaries',
+      {'tournament_id': null},
+      where: 'tournament_id = ?',
+      whereArgs: [tournamentId],
+    );
+    await db.update(
+      'player_match_stats',
       {'tournament_id': null},
       where: 'tournament_id = ?',
       whereArgs: [tournamentId],

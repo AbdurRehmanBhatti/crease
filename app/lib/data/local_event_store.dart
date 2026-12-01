@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -11,8 +12,10 @@ import '../domain/cricket_engine.dart';
 import '../domain/guest_merge.dart';
 import '../domain/guest_sync_guards.dart';
 import '../domain/live_feed.dart';
+import '../domain/match_summary.dart';
 import '../domain/models.dart' as models;
 import '../domain/models.dart';
+import '../domain/player_match_stat.dart';
 import '../domain/roster_sync_planner.dart';
 import '../domain/stats_engine.dart';
 import '../domain/team_profile.dart';
@@ -21,6 +24,9 @@ import '../domain/user_profile.dart';
 
 part 'store_players_teams.dart';
 part 'store_matches_balls.dart';
+part 'store_match_summaries.dart';
+part 'store_player_stats.dart';
+part 'store_cloud_delta.dart';
 part 'store_tournaments.dart';
 part 'store_sync_auth.dart';
 part 'store_live_feed.dart';
@@ -58,6 +64,13 @@ class LocalEventStore {
       'id, tournament_id, team_id, ad_hoc_name, seed_order, created_at';
 
   Database? _db;
+  List<DerivedMatchState>? _derivedMatchesCache;
+  Future<void>? _backfillInFlight;
+  Future<void>? _statsBackfillInFlight;
+
+  void _invalidateDerivedCache() {
+    _derivedMatchesCache = null;
+  }
 
   /// Reactive in-memory directory of all known players & teams.
   /// Updated automatically on every local write or cloud sync.
@@ -112,11 +125,13 @@ class LocalEventStore {
     final fullPath = p.join(dbPath, 'crease_events.db');
     _db = await openDatabase(
       fullPath,
-      version: 20,
+      version: 23,
       onCreate: (db, version) async => _createV15Schema(db),
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 15) {
           // Clean v2 Strict-3NF reset (all tables start fresh with UUID schema).
+          await db.execute('DROP TABLE IF EXISTS player_match_stats');
+          await db.execute('DROP TABLE IF EXISTS match_summaries');
           await db.execute('DROP TABLE IF EXISTS ball_events');
           await db.execute('DROP TABLE IF EXISTS matches');
           await db.execute('DROP TABLE IF EXISTS tournament_teams');
@@ -158,6 +173,27 @@ class LocalEventStore {
           if (oldVersion < 20) {
             await db.execute('ALTER TABLE matches ADD COLUMN scheduled_at INTEGER');
             await db.execute('ALTER TABLE matches ADD COLUMN started_at INTEGER');
+          }
+          if (oldVersion < 21) {
+            await _createMatchSummariesTable(db);
+          }
+          if (oldVersion < 22) {
+            await _ensureStatsVersionColumn(db);
+            await _createPlayerMatchStatsTable(db);
+          }
+          if (oldVersion < 23) {
+            await _ensureColumnExists(
+              db,
+              table: 'matches',
+              column: 'balls_hydrated',
+              definition: 'INTEGER NOT NULL DEFAULT 1',
+            );
+            await _ensureColumnExists(
+              db,
+              table: 'match_summaries',
+              column: 'cloud_stats_synced_balls',
+              definition: 'INTEGER NOT NULL DEFAULT -1',
+            );
           }
         }
       },
@@ -284,6 +320,7 @@ class LocalEventStore {
         started_at INTEGER,
         is_demo INTEGER NOT NULL DEFAULT 0,
         synced INTEGER NOT NULL DEFAULT 0,
+        balls_hydrated INTEGER NOT NULL DEFAULT 1,
         created_at INTEGER NOT NULL
       )
     ''');
@@ -336,6 +373,120 @@ class LocalEventStore {
     await db.execute(
       'CREATE INDEX idx_ball_events_unsynced ON ball_events (synced) WHERE synced = 0',
     );
+    await _createMatchSummariesTable(db);
+    await _createPlayerMatchStatsTable(db);
+  }
+
+  Future<void> _createMatchSummariesTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS match_summaries (
+        match_id TEXT PRIMARY KEY,
+        status TEXT NOT NULL,
+        sort_ts INTEGER NOT NULL,
+        created_at INTEGER NOT NULL,
+        tournament_id TEXT,
+        team_a_id TEXT,
+        team_b_id TEXT,
+        summary_json TEXT NOT NULL,
+        stats_version INTEGER NOT NULL DEFAULT 0,
+        cloud_stats_synced_balls INTEGER NOT NULL DEFAULT -1,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY (match_id) REFERENCES matches (id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_match_summaries_status_sort '
+      'ON match_summaries (status, sort_ts DESC, match_id DESC)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_match_summaries_tournament '
+      'ON match_summaries (tournament_id)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_match_summaries_teams '
+      'ON match_summaries (team_a_id, team_b_id)',
+    );
+  }
+
+  Future<void> _ensureColumnExists(
+    Database db, {
+    required String table,
+    required String column,
+    required String definition,
+  }) async {
+    final cols = await db.rawQuery('PRAGMA table_info($table)');
+    if (!cols.any((c) => c['name'] == column)) {
+      await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+    }
+  }
+
+  Future<void> _ensureStatsVersionColumn(Database db) async {
+    await _ensureColumnExists(
+      db,
+      table: 'match_summaries',
+      column: 'stats_version',
+      definition: 'INTEGER NOT NULL DEFAULT 0',
+    );
+  }
+
+  Future<void> _createPlayerMatchStatsTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS player_match_stats (
+        match_id TEXT NOT NULL,
+        player_id TEXT NOT NULL,
+        player_name TEXT NOT NULL DEFAULT '',
+        side TEXT NOT NULL,
+        team_id TEXT,
+        team_name TEXT NOT NULL DEFAULT '',
+        opponent_team_id TEXT,
+        opponent_name TEXT NOT NULL DEFAULT '',
+        tournament_id TEXT,
+        format_label TEXT NOT NULL DEFAULT '',
+        is_demo INTEGER NOT NULL DEFAULT 0,
+        match_created_at INTEGER NOT NULL,
+        innings_batted INTEGER NOT NULL DEFAULT 0,
+        runs INTEGER NOT NULL DEFAULT 0,
+        balls_faced INTEGER NOT NULL DEFAULT 0,
+        fours INTEGER NOT NULL DEFAULT 0,
+        sixes INTEGER NOT NULL DEFAULT 0,
+        not_outs INTEGER NOT NULL DEFAULT 0,
+        highest_score INTEGER NOT NULL DEFAULT 0,
+        highest_not_out INTEGER NOT NULL DEFAULT 0,
+        thirties INTEGER NOT NULL DEFAULT 0,
+        fifties INTEGER NOT NULL DEFAULT 0,
+        hundreds INTEGER NOT NULL DEFAULT 0,
+        ducks INTEGER NOT NULL DEFAULT 0,
+        innings_bowled INTEGER NOT NULL DEFAULT 0,
+        legal_balls_bowled INTEGER NOT NULL DEFAULT 0,
+        maidens INTEGER NOT NULL DEFAULT 0,
+        runs_conceded INTEGER NOT NULL DEFAULT 0,
+        wickets INTEGER NOT NULL DEFAULT 0,
+        best_bowling_wickets INTEGER NOT NULL DEFAULT 0,
+        best_bowling_runs INTEGER NOT NULL DEFAULT -1,
+        fielding_dismissals INTEGER NOT NULL DEFAULT 0,
+        catches INTEGER NOT NULL DEFAULT 0,
+        stumpings INTEGER NOT NULL DEFAULT 0,
+        run_outs INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (match_id, player_id, side),
+        FOREIGN KEY (match_id) REFERENCES matches (id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_pms_player '
+      'ON player_match_stats (player_id, match_created_at DESC)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_pms_team '
+      'ON player_match_stats (team_id, match_created_at DESC)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_pms_tournament '
+      'ON player_match_stats (tournament_id)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_pms_demo_created '
+      'ON player_match_stats (is_demo, match_created_at DESC)',
+    );
   }
 
   /// Refreshes [directoryNotifier] from local SQLite so all screens have O(1)
@@ -351,6 +502,7 @@ class LocalEventStore {
       teams: teams,
     );
     if (!directoryNotifier.value.contentEquals(snapshot)) {
+      _invalidateDerivedCache();
       directoryNotifier.value = snapshot;
     }
     return directoryNotifier.value;
@@ -542,6 +694,15 @@ class LocalEventStore {
 
   Future<void> deleteDemoMatches() async {
     final db = await database;
+    _invalidateDerivedCache();
+    await db.delete(
+      'player_match_stats',
+      where: 'match_id IN (SELECT id FROM matches WHERE is_demo = 1)',
+    );
+    await db.delete(
+      'match_summaries',
+      where: 'match_id IN (SELECT id FROM matches WHERE is_demo = 1)',
+    );
     await db.delete(
       'ball_events',
       where: 'match_id IN (SELECT id FROM matches WHERE is_demo = 1)',
@@ -551,12 +712,19 @@ class LocalEventStore {
 
   Future<void> clearLocalUserDataOnSignOut() async {
     final db = await database;
+    _invalidateDerivedCache();
+    await db.delete('player_match_stats');
+    await db.delete('match_summaries');
     await db.delete('ball_events');
     await db.delete('matches');
     await db.delete('tournament_teams');
     await db.delete('tournaments');
     await db.delete('players');
     await db.delete('teams');
+    await db.delete(
+      'app_settings',
+      where: "key LIKE 'last_delta_sync_ms:%'",
+    );
     await _setPendingGuestClaimUid(db, null);
 
     final current = await getUserProfile();

@@ -8,6 +8,7 @@ import '../../widgets/crease_ui.dart';
 import '../../widgets/glass_surface.dart';
 import '../scorecard/scorecard_screen.dart';
 import 'player_career_poster.dart';
+import 'widgets/player_matches_tab.dart';
 
 enum _StatsCategory { batting, bowling, fielding }
 
@@ -66,12 +67,7 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     if (widget.matches != null) {
       matches = widget.matches!;
     } else {
-      final configs = await store.listMatches();
-      matches = <DerivedMatchState>[];
-      for (final cfg in configs) {
-        final events = await store.getBallEvents(cfg.id);
-        matches.add(store.deriveMatch(cfg, events));
-      }
+      matches = await store.getAllDerivedMatchesBatched();
     }
 
     var teams = List<String>.from(_teams);
@@ -702,108 +698,14 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
   }
 
   Widget _buildMatchesTab(BuildContext context, PlayerFullProfile data) {
-    final c = context.crease;
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
-    if (data.contributions.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: GlassSurface(
-            padding: const EdgeInsets.all(22),
-            child: Text(
-              'No matches recorded for ${widget.playerName} yet.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          ),
+    return PlayerMatchesTab(
+      playerName: widget.playerName,
+      contributions: data.contributions,
+      onOpenMatch: (m) => Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ScorecardScreen(matchId: m.config.id),
         ),
-      );
-    }
-
-    return ListView.separated(
-      padding: EdgeInsets.fromLTRB(20, 16, 20, 32 + bottomInset),
-      itemCount: data.contributions.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
-      itemBuilder: (context, index) {
-        final item = data.contributions[index];
-        final m = item.match;
-        final perfParts = <String>[
-          if (item.batLabel != null) 'Bat ${item.batLabel}',
-          if (item.bowlLabel != null) 'Bowl ${item.bowlLabel}',
-        ];
-        return CreasePressable(
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => ScorecardScreen(matchId: m.config.id),
-            ),
-          ),
-          child: GlassSurface(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: c.pillMutedBg,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        m.config.formatLabel,
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                              fontSize: 10.5,
-                              color: c.inkPrimary,
-                              fontWeight: FontWeight.w700,
-                            ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '${m.config.teamA} v ${m.config.teamB}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                    ),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      size: 18,
-                      color: c.inkSecondary,
-                    ),
-                  ],
-                ),
-                if (perfParts.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    perfParts.join('  ·  '),
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: c.pitchGreen,
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                ],
-                if (m.resultSummary != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    m.resultSummary!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: c.inkSecondary,
-                        ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        );
-      },
+      ),
     );
   }
 }

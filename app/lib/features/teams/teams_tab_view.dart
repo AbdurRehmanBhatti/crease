@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../config/security_guards.dart';
 import '../../data/local_event_store.dart';
+import '../../domain/match_summary.dart';
 import '../../domain/models.dart';
 import '../../domain/roster_sync_planner.dart';
 import '../../domain/stats_engine.dart';
@@ -21,6 +22,7 @@ import '../profile/player_profile_screen.dart';
 import '../scorecard/scorecard_screen.dart';
 import '../scoring/scoring_screen.dart';
 import 'team_invite_sheets.dart';
+import 'widgets/team_matches_tab.dart';
 
 
 part 'sheets/create_team_sheet.dart';
@@ -32,13 +34,15 @@ class TeamsTabView extends StatefulWidget {
     super.key,
     required this.savedTeams,
     required this.knownRosters,
-    required this.matches,
+    this.matches = const [],
+    this.matchSummaries,
     required this.onChanged,
   });
 
   final List<TeamProfile> savedTeams;
   final Map<String, List<String>> knownRosters;
   final List<DerivedMatchState> matches;
+  final List<MatchSummaryEntry>? matchSummaries;
   final VoidCallback onChanged;
 
   @override
@@ -58,18 +62,20 @@ class _TeamsTabViewState extends State<TeamsTabView> {
     String teamName, {
     String? teamId,
   }) {
+    final entries = widget.matchSummaries ??
+        widget.matches.map(MatchSummaryEntry.fromDerived).toList();
     var p = 0, w = 0, l = 0;
-    for (final m in widget.matches) {
-      if (m.status != MatchStatus.completed) continue;
+    for (final m in entries) {
+      if (m.summary.status != MatchStatus.completed) continue;
       final side = m.config.sideForTeam(
         teamId: teamId,
         teamName: teamName,
       );
       if (side == null) continue;
       p++;
-      if (m.winnerSide == side) {
+      if (m.summary.winnerSide == side) {
         w++;
-      } else if (m.winnerSide != null) {
+      } else if (m.summary.winnerSide != null) {
         l++;
       }
     }
@@ -117,6 +123,7 @@ class _TeamsTabViewState extends State<TeamsTabView> {
                     : saved,
                 initialRoster: roster,
                 matches: widget.matches,
+                matchSummaries: widget.matchSummaries,
                 readOnlyPublic: readOnlyPublic,
               ),
             ),

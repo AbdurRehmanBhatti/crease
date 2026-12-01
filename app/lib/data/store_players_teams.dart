@@ -56,6 +56,8 @@ extension LocalEventStorePlayersTeams on LocalEventStore {
   }
 
   Future<void> saveTeam(TeamProfile team) async {
+    final prevName = directory.teamNamesById[team.id];
+    final renamed = prevName != null && prevName.trim() != team.name.trim();
     final db = await database;
     await db.insert(
       'teams',
@@ -71,6 +73,9 @@ extension LocalEventStorePlayersTeams on LocalEventStore {
       );
     }
     await refreshDirectory();
+    if (renamed) {
+      await refreshMatchSummariesForTeam(team.id);
+    }
   }
 
   Future<PlayerProfile> addPlayerToClub({
@@ -380,6 +385,7 @@ extension LocalEventStorePlayersTeams on LocalEventStore {
         }
         for (final mid in candidates) {
           if (ownedByMe.contains(mid)) continue;
+          await deleteMatchSummaryRows([mid]);
           await db.delete('ball_events', where: 'match_id = ?', whereArgs: [mid]);
           await db.delete('matches', where: 'id = ?', whereArgs: [mid]);
         }

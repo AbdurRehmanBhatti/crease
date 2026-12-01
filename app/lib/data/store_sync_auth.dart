@@ -154,40 +154,47 @@ extension LocalEventStoreSyncAuth on LocalEventStore {
         restored++;
       }
 
-      // 3. Restore matches (owned + co-scored + involving user's teams)
-      final matchIds = <String>{};
-      final ownedMatches = await client
-          .from('matches')
-          .select('id')
-          .eq('owner_id', uid)
-          .order('created_at', ascending: false)
-          .limit(60);
-      for (final r in (ownedMatches as List)) {
-        matchIds.add((r as Map)['id'].toString());
-      }
-      final coScored = await client
-          .from('match_scorers')
-          .select('match_id')
-          .eq('user_id', uid);
-      for (final r in (coScored as List)) {
-        matchIds.add((r as Map)['match_id'].toString());
-      }
-      for (final tid in teamIdSet) {
-        if (!CreaseSecurity.isValidUuid(tid)) continue;
-        final tmRows = await client
+      // 3. Restore matches via lightweight CQRS delta RPC (metadata + summary
+      // + stats, zero ball_events downloaded until opened), falling back to
+      // bundle pulls if the remote RPC is unavailable.
+      final delta = await pullMatchesDeltaFromSupabase(forceFull: true);
+      if (delta.ok) {
+        restored += delta.updatedMatches;
+      } else {
+        final matchIds = <String>{};
+        final ownedMatches = await client
             .from('matches')
             .select('id')
-            .or('team_a_id.eq.$tid,team_b_id.eq.$tid')
+            .eq('owner_id', uid)
             .order('created_at', ascending: false)
-            .limit(30);
-        for (final r in (tmRows as List)) {
+            .limit(60);
+        for (final r in (ownedMatches as List)) {
           matchIds.add((r as Map)['id'].toString());
         }
-      }
+        final coScored = await client
+            .from('match_scorers')
+            .select('match_id')
+            .eq('user_id', uid);
+        for (final r in (coScored as List)) {
+          matchIds.add((r as Map)['match_id'].toString());
+        }
+        for (final tid in teamIdSet) {
+          if (!CreaseSecurity.isValidUuid(tid)) continue;
+          final tmRows = await client
+              .from('matches')
+              .select('id')
+              .or('team_a_id.eq.$tid,team_b_id.eq.$tid')
+              .order('created_at', ascending: false)
+              .limit(30);
+          for (final r in (tmRows as List)) {
+            matchIds.add((r as Map)['id'].toString());
+          }
+        }
 
-      for (final mid in matchIds) {
-        if (await pullRemoteMatchToLocal(mid)) {
-          restored++;
+        for (final mid in matchIds) {
+          if (await pullRemoteMatchToLocal(mid)) {
+            restored++;
+          }
         }
       }
 
@@ -278,6 +285,17 @@ extension LocalEventStoreSyncAuth on LocalEventStore {
             where: 'team_b_id = ?',
             whereArgs: [action.guestTeamId],
           );
+          await db.delete(
+            'player_match_stats',
+            where: 'team_id = ? OR opponent_team_id = ?',
+            whereArgs: [action.guestTeamId, action.guestTeamId],
+          );
+          await db.delete(
+            'match_summaries',
+            where: 'team_a_id = ? OR team_b_id = ?',
+            whereArgs: [action.guestTeamId, action.guestTeamId],
+          );
+          _invalidateDerivedCache();
           await db.update(
             'tournament_teams',
             {'team_id': action.survivingTeamId},

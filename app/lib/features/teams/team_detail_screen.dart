@@ -6,7 +6,8 @@ class TeamDetailScreen extends StatefulWidget {
     required this.teamName,
     required this.savedProfile,
     required this.initialRoster,
-    required this.matches,
+    this.matches = const [],
+    this.matchSummaries,
     this.readOnlyPublic = false,
   });
 
@@ -14,6 +15,7 @@ class TeamDetailScreen extends StatefulWidget {
   final TeamProfile? savedProfile;
   final List<String> initialRoster;
   final List<DerivedMatchState> matches;
+  final List<MatchSummaryEntry>? matchSummaries;
   final bool readOnlyPublic;
 
   @override
@@ -32,6 +34,7 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
   late bool _isSaved;
   Set<String> _claimedPlayers = const {};
   Map<String, String> _memberAvatars = const {};
+  List<PlayerCareerStats>? _preAggregatedTeamStats;
   _WinLossScope _winLossScope = _WinLossScope.all;
   _TeamStatsBoard _statsBoard = _TeamStatsBoard.mvp;
   bool _uploadingLogo = false;
@@ -55,12 +58,24 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
           createdAt: DateTime.now(),
         );
     _loadClaimed();
+    if (widget.matchSummaries != null) {
+      unawaited(_loadTeamStatsFromStore());
+    }
     if (widget.readOnlyPublic && _profile.id.isNotEmpty) {
       _hydratePublicProfile();
     } else if (_isSaved && _profile.id.isNotEmpty) {
       unawaited(_refreshTeamFromCloud());
       _subscribePlayersRealtime();
     }
+  }
+
+  Future<void> _loadTeamStatsFromStore() async {
+    final stats = await LocalEventStore.instance.getCareerStats(
+      teamId: _profile.id.isNotEmpty ? _profile.id : null,
+      teamName: _profile.name,
+    );
+    if (!mounted) return;
+    setState(() => _preAggregatedTeamStats = stats);
   }
 
   @override
@@ -206,17 +221,17 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
   }
 
 
-  String? _matchOutcomeForTeam(DerivedMatchState m) {
-    if (m.status != MatchStatus.completed) return null;
+  String? _matchOutcomeForTeam(MatchSummaryEntry m) {
+    if (m.summary.status != MatchStatus.completed) return null;
     final side = m.config.sideForTeam(
       teamId: _profile.id.isNotEmpty ? _profile.id : null,
       teamName: _profile.name,
     );
     if (side == null) return null;
     if (m.config.isAbandoned) return 'NR';
-    if (m.winnerSide == side) return 'W';
-    if (m.winnerSide != null) return 'L';
-    final summary = (m.resultSummary ?? '').toLowerCase();
+    if (m.summary.winnerSide == side) return 'W';
+    if (m.summary.winnerSide != null) return 'L';
+    final summary = (m.summary.resultSummary ?? '').toLowerCase();
     if (summary.contains('tied') || summary.contains('draw')) return 'T';
     if (summary.contains('abandoned') || summary.contains('no result')) {
       return 'NR';
@@ -225,11 +240,11 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
   }
 
   ({int played, int won, int lost, int tied}) _winLossStats(
-    List<DerivedMatchState> teamMatches,
+    List<MatchSummaryEntry> teamMatches,
   ) {
     var played = 0, won = 0, lost = 0, tied = 0;
     for (final m in teamMatches) {
-      if (m.status != MatchStatus.completed) continue;
+      if (m.summary.status != MatchStatus.completed) continue;
       final side = m.config.sideForTeam(
         teamId: _profile.id.isNotEmpty ? _profile.id : null,
         teamName: _profile.name,
@@ -269,7 +284,7 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
           teams: [_profile.name],
           isVerified: isClaimed,
           avatarUrl: player?.avatarUrl ?? _memberAvatars[playerName.toLowerCase()],
-          matches: widget.matches,
+          matches: widget.matches.isNotEmpty ? widget.matches : null,
         ),
       ),
     );
@@ -332,7 +347,9 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
   Widget build(BuildContext context) {
     final c = context.crease;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    final teamMatches = widget.matches
+    final sourceSummaries = widget.matchSummaries ??
+        widget.matches.map(MatchSummaryEntry.fromDerived).toList();
+    final teamMatches = sourceSummaries
         .where(
           (m) => m.config.involvesTeam(
             teamId: _profile.id.isNotEmpty ? _profile.id : null,
@@ -342,11 +359,21 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
         .toList()
       ..sort((a, b) => b.config.createdAt.compareTo(a.config.createdAt));
 
-    final statsList = LocalEventStore.instance.deriveStats(
-      teamMatches,
-      teamId: _profile.id.isNotEmpty ? _profile.id : null,
-      teamName: _profile.name,
-    );
+    final statsList = _preAggregatedTeamStats ??
+        (widget.matchSummaries == null
+            ? LocalEventStore.instance.deriveStats(
+                widget.matches
+                    .where(
+                      (m) => m.config.involvesTeam(
+                        teamId: _profile.id.isNotEmpty ? _profile.id : null,
+                        teamName: _profile.name,
+                      ),
+                    )
+                    .toList(),
+                teamId: _profile.id.isNotEmpty ? _profile.id : null,
+                teamName: _profile.name,
+              )
+            : const <PlayerCareerStats>[]);
     final cleanStatsList = statsList
         .where((s) => !LocalEventStore.isPlaceholderPlayerName(s.name))
         .toList();
@@ -1404,89 +1431,21 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
             ),
 
             // TAB 3: MATCHES
-            ListView(
-              padding: EdgeInsets.fromLTRB(20, 14, 20, 32 + bottomInset),
-              children: [
-                if (teamMatches.isEmpty)
-                  GlassSurface(
-                    padding: const EdgeInsets.all(22),
-                    child: Text(
-                      'No matches recorded for ${_profile.name} yet.',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  )
-                else
-                  for (final m in teamMatches)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: CreasePressable(
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                (m.status == MatchStatus.completed ||
-                                        widget.readOnlyPublic)
-                                    ? ScorecardScreen(matchId: m.config.id)
-                                    : ScoringScreen(matchId: m.config.id),
-                          ),
-                        ),
-                        child: GlassSurface(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      m.config.title,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium,
-                                    ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 7,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: c.pillMutedBg,
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: Text(
-                                      m.config.formatLabel,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelMedium
-                                          ?.copyWith(
-                                            fontSize: 10.5,
-                                            color: c.inkPrimary,
-                                          ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 5),
-                              Text(
-                                m.resultSummary ??
-                                    '${m.activeInnings.battingTeam} ${m.activeInnings.scoreText} (${m.activeInnings.oversText} ov)',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodyMedium
-                                    ?.copyWith(
-                                      color: c.pitchGreen,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-              ],
+            TeamMatchesTab(
+              teamId: _profile.id,
+              teamName: _profile.name,
+              teamMatches: teamMatches,
+              outcomeForMatch: _matchOutcomeForTeam,
+              readOnlyPublic: widget.readOnlyPublic,
+              onOpenMatch: (m) => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) =>
+                      (m.summary.status == MatchStatus.completed ||
+                              widget.readOnlyPublic)
+                          ? ScorecardScreen(matchId: m.config.id)
+                          : ScoringScreen(matchId: m.config.id),
+                ),
+              ),
             ),
 
             // TAB 4: STATS (TEAM LEADERBOARDS)

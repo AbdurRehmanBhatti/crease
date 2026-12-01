@@ -70,13 +70,15 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
       final t = await store.getTournament(cfg.tournamentId!);
       tName = t?.name;
     }
-    final allLocal = await store.listMatches();
-    final derivedAll = <DerivedMatchState>[];
-    for (final m in allLocal) {
-      if (m.id == cfg.id || m.isDemo || m.isScheduled) continue;
-      final evs = await store.getBallEvents(m.id);
-      derivedAll.add(store.deriveMatch(m, evs));
-    }
+    final allDerived = await store.getAllDerivedMatchesBatched();
+    final derivedAll = allDerived
+        .where(
+          (m) =>
+              m.config.id != cfg.id &&
+              !m.config.isDemo &&
+              !m.config.isScheduled,
+        )
+        .toList();
     final h2h = MatchInsights.headToHead(cfg, derivedAll);
     final teamAOwned = cfg.teamAId != null &&
         cfg.teamAId!.isNotEmpty &&
@@ -95,6 +97,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
 
   Future<void> _load() async {
     final store = LocalEventStore.instance;
+    await store.ensureMatchBallsHydrated(widget.matchId);
     final localConfig = await store.getMatch(widget.matchId);
     if (localConfig != null) {
       await store.refreshDirectory();

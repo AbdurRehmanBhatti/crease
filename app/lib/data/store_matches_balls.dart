@@ -36,13 +36,23 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
 
   Future<void> saveMatch(MatchConfig config) async {
     final db = await database;
+    final prev = await db.query(
+      'matches',
+      columns: ['balls_hydrated'],
+      where: 'id = ?',
+      whereArgs: [config.id],
+      limit: 1,
+    );
     final map = Map<String, Object?>.from(config.toMap());
     map['synced'] = 0;
+    map['balls_hydrated'] =
+        prev.isNotEmpty ? (prev.first['balls_hydrated'] ?? 1) : 1;
     await db.insert(
       'matches',
       map,
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+    await refreshMatchSummary(config.id, config: config);
   }
 
   /// Adds a new player mid-match.
@@ -207,6 +217,7 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
 
   Future<void> deleteMatch(String matchId) async {
     final db = await database;
+    await deleteMatchSummaryRows([matchId]);
     await db.delete('ball_events', where: 'match_id = ?', whereArgs: [matchId]);
     await db.delete('matches', where: 'id = ?', whereArgs: [matchId]);
     try {
@@ -237,9 +248,11 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
       event.toMap(),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+    await refreshMatchSummary(event.matchId);
   }
 
   Future<void> appendBallEventsBatch(List<BallEvent> events) async {
+    if (events.isEmpty) return;
     final db = await database;
     final batch = db.batch();
     for (final e in events) {
@@ -250,6 +263,7 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
       );
     }
     await batch.commit(noResult: true);
+    await refreshMatchSummariesBatch(events.map((e) => e.matchId));
   }
 
   Future<void> updateBallEvent(BallEvent event) async {
@@ -260,6 +274,7 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
       where: 'id = ?',
       whereArgs: [event.id],
     );
+    await refreshMatchSummary(event.matchId);
   }
 
   Future<BallEvent?> undoLastBall(String matchId, int inningsNumber) async {
@@ -279,17 +294,32 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
       where: 'id = ?',
       whereArgs: [last.id],
     );
+    await refreshMatchSummary(matchId);
     return last;
   }
 
   Future<void> voidBallById(String ballId) async {
     final db = await database;
+    final matchRows = await db.query(
+      'ball_events',
+      columns: ['match_id'],
+      where: 'id = ?',
+      whereArgs: [ballId],
+      limit: 1,
+    );
     await db.update(
       'ball_events',
       {'voided': 1, 'synced': 0},
       where: 'id = ?',
       whereArgs: [ballId],
     );
+    final mid =
+        matchRows.isNotEmpty ? matchRows.first['match_id'] as String? : null;
+    if (mid != null && mid.isNotEmpty) {
+      await refreshMatchSummary(mid);
+    } else {
+      _invalidateDerivedCache();
+    }
   }
 
   // ── Remote Match Bundle (Single Round-Trip RPC) & Sync ────────────────────
@@ -424,6 +454,7 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
       );
       final matchMap = Map<String, Object?>.from(config.toMap());
       matchMap['synced'] = 1;
+      matchMap['balls_hydrated'] = 1;
       await db.insert(
         'matches',
         matchMap,
@@ -470,6 +501,7 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
       }
       await batch.commit(noResult: true);
       await refreshDirectory();
+      await refreshMatchSummary(matchId, config: config);
       return true;
     } catch (_) {
       return false;
@@ -650,7 +682,9 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
         );
       }
       await batch.commit(noResult: true);
+      await markMatchSummarySynced(matchId);
       await syncMatchLiveSummary(matchId, config: match);
+      await syncMatchPlayerStatsIfReady(matchId, config: match);
       return events.length;
     } catch (e) {
       if (kDebugMode) debugPrint('syncPendingToSupabase skipped: $e');
@@ -736,6 +770,9 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
   Future<int> pullLatestForMyTeams() async {
     if (!isSignedInAccount) return 0;
     await pullRostersForLocalTeams();
+    final delta = await pullMatchesDeltaFromSupabase();
+    if (delta.ok) return delta.updatedMatches;
+
     final teams = await listTeams();
     var total = 0;
     for (final t in teams.where((t) => t.isMyTeam)) {

@@ -99,6 +99,8 @@ Future<void> showMatchOptionsSheet(
   required VoidCallback onAbandonMatch,
 }) {
   var currentPublic = isPublicLive;
+  var busyVisibility = false;
+  bool? pendingTarget;
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -126,10 +128,28 @@ Future<void> showMatchOptionsSheet(
                 const SizedBox(height: 8),
                 LiveBroadcastToggleTile(
                   isPublic: currentPublic,
+                  busy: busyVisibility,
+                  busyLabel: pendingTarget == true
+                      ? 'Going live…'
+                      : 'Setting unlisted…',
                   onChanged: (next) async {
-                    final applied = await onTogglePublicLive(next);
-                    if (ctx.mounted) {
-                      setModalState(() => currentPublic = applied);
+                    if (busyVisibility) return;
+                    setModalState(() {
+                      busyVisibility = true;
+                      pendingTarget = next;
+                    });
+                    try {
+                      final applied = await onTogglePublicLive(next);
+                      if (ctx.mounted) {
+                        setModalState(() => currentPublic = applied);
+                      }
+                    } finally {
+                      if (ctx.mounted) {
+                        setModalState(() {
+                          busyVisibility = false;
+                          pendingTarget = null;
+                        });
+                      }
                     }
                   },
                 ),

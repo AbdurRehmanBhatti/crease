@@ -10,20 +10,32 @@ import '../../../domain/tournament_engine.dart';
 import '../../../theme/crease_theme.dart';
 import '../../../widgets/crease_ui.dart';
 import '../../../widgets/glass_surface.dart';
+import '../../scorecard/pre_match_view.dart';
 
-/// Fast 2-tap toss sheet for starting any scheduled League or Knockout fixture.
-/// Returns the chosen batting-first team + optional toss winner/decision, or `null` if cancelled.
-Future<({String battingFirst, String? tossWinner, TossDecision? tossDecision})?>
-    showStartFixtureSheet(
+/// Fast 2-tap toss or schedule sheet for any ready League or Knockout fixture.
+/// When [scheduledAt] is non-null in the returned record, the fixture is saved
+/// as an upcoming scheduled match instead of starting live scoring immediately.
+Future<
+    ({
+      String battingFirst,
+      String? tossWinner,
+      TossDecision? tossDecision,
+      DateTime? scheduledAt,
+      String? venue,
+    })?> showStartFixtureSheet(
   BuildContext context, {
   required Tournament tournament,
   required ScheduledFixture fixture,
+  bool initialScheduleMode = false,
 }) async {
   if (fixture.teamA == null || fixture.teamB == null) return null;
   final teamA = fixture.teamA!;
   final teamB = fixture.teamB!;
   String battingFirst = teamA;
   String? tossWinner;
+  bool scheduleMode = initialScheduleMode;
+  DateTime scheduledAt = defaultMatchScheduleDateTime();
+  final venueCtrl = TextEditingController(text: tournament.location?.trim() ?? '');
 
   final confirmed = await showModalBottomSheet<bool>(
     context: context,
@@ -33,192 +45,44 @@ Future<({String battingFirst, String? tossWinner, TossDecision? tossDecision})?>
       final c = ctx.crease;
       return StatefulBuilder(
         builder: (ctx, setModalState) {
-          return GlassSurface(
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(CreaseRadius.sheet),
-            ),
-            fillColor: c.surfaceSheet,
-            padding: EdgeInsets.fromLTRB(
-              20,
-              14,
-              20,
-              20 + MediaQuery.viewInsetsOf(ctx).bottom,
-            ),
-            child: SafeArea(
-              top: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  CreaseSheetHeader(
-                    title: '${fixture.label} · ${fixture.stage.label}',
-                    subtitle:
-                        'Select which team bats first and (optionally) the toss winner.',
-                  ),
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: c.surfaceKey,
-                      borderRadius: BorderRadius.circular(CreaseRadius.control),
-                      border: Border.all(color: c.hairlineSubtle),
-                    ),
-                    child: Row(
-                      children: [
-                        CreaseTeamBadge(name: teamA, size: 32),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            teamA,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(ctx).textTheme.titleSmall,
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Text(
-                            'v',
-                            style: Theme.of(ctx).textTheme.labelMedium,
-                          ),
-                        ),
-                        Expanded(
-                          child: Text(
-                            teamB,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.end,
-                            style: Theme.of(ctx).textTheme.titleSmall,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        CreaseTeamBadge(name: teamB, size: 32),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Batting first',
-                    style: Theme.of(ctx).textTheme.labelMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  CreaseSegmentedControl<String>(
-                    selected: battingFirst,
-                    onChanged: (v) => setModalState(() => battingFirst = v),
-                    items: [
-                      (value: teamA, label: teamA, icon: null),
-                      (value: teamB, label: teamB, icon: null),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Text(
-                        'Toss winner (optional)',
-                        style: Theme.of(ctx).textTheme.labelMedium,
-                      ),
-                      const Spacer(),
-                      if (tossWinner != null)
-                        Text(
-                          tossWinner == battingFirst
-                              ? 'Chose to bat'
-                              : 'Chose to bowl',
-                          style: Theme.of(ctx).textTheme.labelSmall?.copyWith(
-                                color: c.pitchGreen,
-                                fontWeight: FontWeight.w600,
-                              ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      for (final team in [teamA, teamB]) ...[
-                        Expanded(
-                          child: ChoiceChip(
-                            label: Center(
-                              child: Text(
-                                team,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            selected: tossWinner == team,
-                            selectedColor: c.pitchGreen,
-                            showCheckmark: false,
-                            labelStyle: TextStyle(
-                              color: tossWinner == team
-                                  ? c.onPitchGreen
-                                  : c.inkPrimary,
-                              fontWeight: tossWinner == team
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                            ),
-                            side: BorderSide(
-                              color: tossWinner == team
-                                  ? c.pitchGreen
-                                  : c.hairline,
-                            ),
-                            onSelected: (_) => setModalState(() {
-                              tossWinner = tossWinner == team ? null : team;
-                            }),
-                          ),
-                        ),
-                        if (team == teamA) const SizedBox(width: 8),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(ctx, true),
-                    child: Text(
-                      'Start ${tournament.formatLabel} · ${fixture.label}',
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      );
-    },
-  );
+          Future<void> pickDate() async {
+            final now = DateTime.now();
+            final date = await showDatePicker(
+              context: ctx,
+              initialDate:
+                  scheduledAt.isBefore(now) ? now : scheduledAt,
+              firstDate: DateTime(now.year, now.month, now.day),
+              lastDate: now.add(const Duration(days: 365 * 2)),
+            );
+            if (date == null) return;
+            setModalState(() {
+              scheduledAt = DateTime(
+                date.year,
+                date.month,
+                date.day,
+                scheduledAt.hour,
+                scheduledAt.minute,
+              );
+            });
+          }
 
-  if (confirmed != true) return null;
-  final decision = tossWinner == null
-      ? null
-      : (tossWinner == battingFirst ? TossDecision.bat : TossDecision.bowl);
-  return (
-    battingFirst: battingFirst,
-    tossWinner: tossWinner,
-    tossDecision: decision,
-  );
-}
+          Future<void> pickTime() async {
+            final tod = await showTimePicker(
+              context: ctx,
+              initialTime: TimeOfDay.fromDateTime(scheduledAt),
+            );
+            if (tod == null) return;
+            setModalState(() {
+              scheduledAt = DateTime(
+                scheduledAt.year,
+                scheduledAt.month,
+                scheduledAt.day,
+                tod.hour,
+                tod.minute,
+              );
+            });
+          }
 
-/// Symmetrical ad-hoc match picker for Open tournaments (auto-swaps if the
-/// same team is tapped in the opposite row).
-Future<({String teamA, String teamB, MatchStage stage})?>
-    showStartOpenTournamentMatchSheet(
-  BuildContext context, {
-  required Tournament tournament,
-}) async {
-  if (tournament.teams.length < 2) return null;
-
-  String teamA = tournament.teams[0];
-  String teamB = tournament.teams[1];
-  MatchStage stage = MatchStage.league;
-
-  final confirmed = await showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (ctx) {
-      final c = ctx.crease;
-      return StatefulBuilder(
-        builder: (ctx, setModalState) {
           return GlassSurface(
             borderRadius: const BorderRadius.vertical(
               top: Radius.circular(CreaseRadius.sheet),
@@ -237,8 +101,324 @@ Future<({String teamA, String teamB, MatchStage stage})?>
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const CreaseSheetHeader(title: 'Start tournament match'),
+                    CreaseSheetHeader(
+                      title: '${fixture.label} · ${fixture.stage.label}',
+                      subtitle: scheduleMode
+                          ? 'Set kickoff date, time, and ground to share a fixture poster.'
+                          : 'Select which team bats first and (optionally) the toss winner.',
+                    ),
+                    const SizedBox(height: 12),
+                    CreaseSegmentedControl<bool>(
+                      selected: scheduleMode,
+                      onChanged: (v) => setModalState(() => scheduleMode = v),
+                      items: const [
+                        (
+                          value: false,
+                          label: 'Play now',
+                          icon: Icons.play_arrow_rounded,
+                        ),
+                        (
+                          value: true,
+                          label: 'Schedule',
+                          icon: Icons.event_rounded,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.surfaceKey,
+                        borderRadius: BorderRadius.circular(CreaseRadius.control),
+                        border: Border.all(color: c.hairlineSubtle),
+                      ),
+                      child: Row(
+                        children: [
+                          CreaseTeamBadge(name: teamA, size: 32),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              teamA,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(ctx).textTheme.titleSmall,
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Text(
+                              'v',
+                              style: Theme.of(ctx).textTheme.labelMedium,
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(
+                              teamB,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.end,
+                              style: Theme.of(ctx).textTheme.titleSmall,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          CreaseTeamBadge(name: teamB, size: 32),
+                        ],
+                      ),
+                    ),
                     const SizedBox(height: 16),
+                    if (scheduleMode) ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _FixtureScheduleField(
+                              label: 'Match date',
+                              value: MatchConfig.formatScheduledFull(scheduledAt)
+                                  .split(' · ')
+                                  .first,
+                              icon: Icons.calendar_today_rounded,
+                              onTap: pickDate,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _FixtureScheduleField(
+                              label: 'Start time',
+                              value: MatchConfig.formatTime12h(scheduledAt),
+                              icon: Icons.schedule_rounded,
+                              onTap: pickTime,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: venueCtrl,
+                        textCapitalization: TextCapitalization.words,
+                        textInputAction: TextInputAction.done,
+                        decoration: const InputDecoration(
+                          labelText: 'Venue / Ground (optional)',
+                          hintText: 'e.g. Bahria Town Phase 7',
+                          prefixIcon: Icon(Icons.location_on_outlined, size: 20),
+                        ),
+                      ),
+                    ] else ...[
+                      Text(
+                        'Batting first',
+                        style: Theme.of(ctx).textTheme.labelMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      CreaseSegmentedControl<String>(
+                        selected: battingFirst,
+                        onChanged: (v) => setModalState(() => battingFirst = v),
+                        items: [
+                          (value: teamA, label: teamA, icon: null),
+                          (value: teamB, label: teamB, icon: null),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Text(
+                            'Toss winner (optional)',
+                            style: Theme.of(ctx).textTheme.labelMedium,
+                          ),
+                          const Spacer(),
+                          if (tossWinner != null)
+                            Text(
+                              tossWinner == battingFirst
+                                  ? 'Chose to bat'
+                                  : 'Chose to bowl',
+                              style: Theme.of(ctx).textTheme.labelSmall?.copyWith(
+                                    color: c.pitchGreen,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          for (final team in [teamA, teamB]) ...[
+                            Expanded(
+                              child: ChoiceChip(
+                                label: Center(
+                                  child: Text(
+                                    team,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                selected: tossWinner == team,
+                                selectedColor: c.pitchGreen,
+                                showCheckmark: false,
+                                labelStyle: TextStyle(
+                                  color: tossWinner == team
+                                      ? c.onPitchGreen
+                                      : c.inkPrimary,
+                                  fontWeight: tossWinner == team
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                ),
+                                side: BorderSide(
+                                  color: tossWinner == team
+                                      ? c.pitchGreen
+                                      : c.hairline,
+                                ),
+                                onSelected: (_) => setModalState(() {
+                                  tossWinner = tossWinner == team ? null : team;
+                                }),
+                              ),
+                            ),
+                            if (team == teamA) const SizedBox(width: 8),
+                          ],
+                        ],
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: Text(
+                        scheduleMode
+                            ? 'Schedule ${fixture.label}'
+                            : 'Start ${tournament.formatLabel} · ${fixture.label}',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  final venueClean = venueCtrl.text.trim();
+  Future<void>.delayed(const Duration(milliseconds: 500), venueCtrl.dispose);
+  if (confirmed != true) return null;
+  final decision = (!scheduleMode && tossWinner != null)
+      ? (tossWinner == battingFirst ? TossDecision.bat : TossDecision.bowl)
+      : null;
+  return (
+    battingFirst: scheduleMode ? teamA : battingFirst,
+    tossWinner: scheduleMode ? null : tossWinner,
+    tossDecision: decision,
+    scheduledAt: scheduleMode ? scheduledAt : null,
+    venue: venueClean.isEmpty ? null : venueClean,
+  );
+}
+
+/// Symmetrical ad-hoc match picker for Open tournaments (auto-swaps if the
+/// same team is tapped in the opposite row), with Play Now / Schedule mode.
+Future<
+    ({
+      String teamA,
+      String teamB,
+      MatchStage stage,
+      DateTime? scheduledAt,
+      String? venue,
+    })?> showStartOpenTournamentMatchSheet(
+  BuildContext context, {
+  required Tournament tournament,
+}) async {
+  if (tournament.teams.length < 2) return null;
+
+  String teamA = tournament.teams[0];
+  String teamB = tournament.teams[1];
+  MatchStage stage = MatchStage.league;
+  bool scheduleMode = false;
+  DateTime scheduledAt = defaultMatchScheduleDateTime();
+  final venueCtrl = TextEditingController(text: tournament.location?.trim() ?? '');
+
+  final confirmed = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) {
+      final c = ctx.crease;
+      return StatefulBuilder(
+        builder: (ctx, setModalState) {
+          Future<void> pickDate() async {
+            final now = DateTime.now();
+            final date = await showDatePicker(
+              context: ctx,
+              initialDate: scheduledAt.isBefore(now) ? now : scheduledAt,
+              firstDate: DateTime(now.year, now.month, now.day),
+              lastDate: now.add(const Duration(days: 365 * 2)),
+            );
+            if (date == null) return;
+            setModalState(() {
+              scheduledAt = DateTime(
+                date.year,
+                date.month,
+                date.day,
+                scheduledAt.hour,
+                scheduledAt.minute,
+              );
+            });
+          }
+
+          Future<void> pickTime() async {
+            final tod = await showTimePicker(
+              context: ctx,
+              initialTime: TimeOfDay.fromDateTime(scheduledAt),
+            );
+            if (tod == null) return;
+            setModalState(() {
+              scheduledAt = DateTime(
+                scheduledAt.year,
+                scheduledAt.month,
+                scheduledAt.day,
+                tod.hour,
+                tod.minute,
+              );
+            });
+          }
+
+          return GlassSurface(
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(CreaseRadius.sheet),
+            ),
+            fillColor: c.surfaceSheet,
+            padding: EdgeInsets.fromLTRB(
+              20,
+              14,
+              20,
+              20 + MediaQuery.viewInsetsOf(ctx).bottom,
+            ),
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    CreaseSheetHeader(
+                      title: scheduleMode
+                          ? 'Schedule tournament match'
+                          : 'Start tournament match',
+                    ),
+                    const SizedBox(height: 12),
+                    CreaseSegmentedControl<bool>(
+                      selected: scheduleMode,
+                      onChanged: (v) => setModalState(() => scheduleMode = v),
+                      items: const [
+                        (
+                          value: false,
+                          label: 'Play now',
+                          icon: Icons.play_arrow_rounded,
+                        ),
+                        (
+                          value: true,
+                          label: 'Schedule',
+                          icon: Icons.event_rounded,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
                     Text(
                       'Match stage',
                       style: Theme.of(ctx).textTheme.labelMedium,
@@ -263,7 +443,7 @@ Future<({String teamA, String teamB, MatchStage stage})?>
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      'Batting first',
+                      scheduleMode ? 'Team A' : 'Batting first',
                       style: Theme.of(ctx).textTheme.labelMedium,
                     ),
                     const SizedBox(height: 8),
@@ -295,7 +475,7 @@ Future<({String teamA, String teamB, MatchStage stage})?>
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      'Bowling first',
+                      scheduleMode ? 'Team B' : 'Bowling first',
                       style: Theme.of(ctx).textTheme.labelMedium,
                     ),
                     const SizedBox(height: 8),
@@ -325,11 +505,50 @@ Future<({String teamA, String teamB, MatchStage stage})?>
                           ),
                       ],
                     ),
+                    if (scheduleMode) ...[
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _FixtureScheduleField(
+                              label: 'Match date',
+                              value: MatchConfig.formatScheduledFull(scheduledAt)
+                                  .split(' · ')
+                                  .first,
+                              icon: Icons.calendar_today_rounded,
+                              onTap: pickDate,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _FixtureScheduleField(
+                              label: 'Start time',
+                              value: MatchConfig.formatTime12h(scheduledAt),
+                              icon: Icons.schedule_rounded,
+                              onTap: pickTime,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: venueCtrl,
+                        textCapitalization: TextCapitalization.words,
+                        textInputAction: TextInputAction.done,
+                        decoration: const InputDecoration(
+                          labelText: 'Venue / Ground (optional)',
+                          hintText: 'e.g. Bahria Town Phase 7',
+                          prefixIcon: Icon(Icons.location_on_outlined, size: 20),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 20),
                     FilledButton(
                       onPressed: () => Navigator.pop(ctx, true),
                       child: Text(
-                        'Start ${tournament.formatLabel} · $teamA v $teamB',
+                        scheduleMode
+                            ? 'Schedule $teamA v $teamB'
+                            : 'Start ${tournament.formatLabel} · $teamA v $teamB',
                       ),
                     ),
                   ],
@@ -342,8 +561,77 @@ Future<({String teamA, String teamB, MatchStage stage})?>
     },
   );
 
+  final venueClean = venueCtrl.text.trim();
+  Future<void>.delayed(const Duration(milliseconds: 500), venueCtrl.dispose);
   if (confirmed != true) return null;
-  return (teamA: teamA, teamB: teamB, stage: stage);
+  return (
+    teamA: teamA,
+    teamB: teamB,
+    stage: stage,
+    scheduledAt: scheduleMode ? scheduledAt : null,
+    venue: venueClean.isEmpty ? null : venueClean,
+  );
+}
+
+class _FixtureScheduleField extends StatelessWidget {
+  const _FixtureScheduleField({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.crease;
+    return CreasePressable(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(CreaseRadius.control),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+        decoration: BoxDecoration(
+          color: c.surfaceKey,
+          borderRadius: BorderRadius.circular(CreaseRadius.control),
+          border: Border.all(color: c.hairline),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 17, color: c.pitchGreen),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          fontSize: 10,
+                          color: c.inkSecondary,
+                        ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Multi-select Search bottom sheet for adding registered Crease teams to a tournament.

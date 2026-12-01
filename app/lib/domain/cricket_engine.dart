@@ -249,6 +249,10 @@ class CricketEngine {
     if (resolvedConfig.isAbandoned) {
       status = MatchStatus.completed;
       resultSummary = 'Match abandoned (No result)';
+    } else if (resolvedConfig.isScheduled &&
+        activeEvents.isEmpty &&
+        !hasDemoChase) {
+      status = MatchStatus.scheduled;
     } else if (finalInn4 != null && finalInn4.isComplete && finalInn3 != null) {
       status = MatchStatus.completed;
       final soTarget = finalInn3.totalRuns + 1;
@@ -530,7 +534,17 @@ class CricketEngine {
     String? leadTrailText;
     bool canEnforceFollowOn = false;
 
-    if (inn4 != null) {
+    final hasNoBalls = inn1Events.isEmpty &&
+        inn2Events.isEmpty &&
+        inn3Events.isEmpty &&
+        inn4Events.isEmpty;
+
+    if (config.isAbandoned) {
+      status = MatchStatus.completed;
+      resultSummary = 'Match abandoned (No result)';
+    } else if (config.isScheduled && hasNoBalls) {
+      status = MatchStatus.scheduled;
+    } else if (inn4 != null) {
       final t4 = target4 ?? 1;
       if (inn4.isComplete) {
         status = MatchStatus.completed;

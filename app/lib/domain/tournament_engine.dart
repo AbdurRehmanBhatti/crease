@@ -385,7 +385,11 @@ class ScheduledFixture {
   String get displayTeamB => teamB ?? teamBPlaceholder ?? 'TBD';
 
   bool get isCompleted => match?.status == MatchStatus.completed;
-  bool get isLive => match != null && match!.status != MatchStatus.completed;
+  bool get isScheduled => match?.status == MatchStatus.scheduled;
+  bool get isLive =>
+      match != null &&
+      (match!.status == MatchStatus.live ||
+          match!.status == MatchStatus.inningsBreak);
   bool get isReadyToStart =>
       match == null && teamA != null && teamB != null && lockedReason == null;
 }

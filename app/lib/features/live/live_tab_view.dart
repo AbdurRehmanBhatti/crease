@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../data/local_event_store.dart';
 import '../../domain/live_feed.dart';
+import '../../domain/models.dart';
 import '../../theme/crease_theme.dart';
 import '../../widgets/crease_ui.dart';
 import '../../widgets/glass_surface.dart';
@@ -14,6 +15,7 @@ import '../tournaments/tournament_detail_screen.dart';
 enum _LiveFilter {
   all('All'),
   matches('Matches'),
+  upcoming('Upcoming'),
   tournaments('Tournaments'),
   recent('Recent');
 
@@ -143,6 +145,7 @@ class _LiveTabViewState extends State<LiveTabView> with WidgetsBindingObserver {
     final c = context.crease;
     final snap = _snapshot;
     final liveMatches = snap?.liveMatches ?? const <LiveFeedMatch>[];
+    final upcomingMatches = snap?.upcomingMatches ?? const <LiveFeedMatch>[];
     final recentMatches = snap?.recentMatches ?? const <LiveFeedMatch>[];
     final tournaments = snap?.tournaments ?? const <LiveFeedTournament>[];
     final serverNow = snap?.serverNow ?? DateTime.now();
@@ -170,7 +173,10 @@ class _LiveTabViewState extends State<LiveTabView> with WidgetsBindingObserver {
                         label: Text(
                           f == _LiveFilter.matches && liveMatches.isNotEmpty
                               ? '${f.label} (${liveMatches.length})'
-                              : f.label,
+                              : (f == _LiveFilter.upcoming &&
+                                      upcomingMatches.isNotEmpty
+                                  ? '${f.label} (${upcomingMatches.length})'
+                                  : f.label),
                         ),
                         selected: _filter == f,
                         selectedColor: c.pitchGreen,
@@ -272,6 +278,7 @@ class _LiveTabViewState extends State<LiveTabView> with WidgetsBindingObserver {
               context,
               c,
               liveMatches: liveMatches,
+              upcomingMatches: upcomingMatches,
               recentMatches: recentMatches,
               tournaments: tournaments,
               serverNow: serverNow,
@@ -285,10 +292,44 @@ class _LiveTabViewState extends State<LiveTabView> with WidgetsBindingObserver {
     BuildContext context,
     CreaseThemeExtension c, {
     required List<LiveFeedMatch> liveMatches,
+    required List<LiveFeedMatch> upcomingMatches,
     required List<LiveFeedMatch> recentMatches,
     required List<LiveFeedTournament> tournaments,
     required DateTime serverNow,
   }) {
+    // Dedicated Upcoming filter
+    if (_filter == _LiveFilter.upcoming) {
+      if (upcomingMatches.isEmpty) {
+        return [
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: _LiveEmptyState(
+              icon: Icons.event_rounded,
+              title: 'No upcoming public matches',
+              body:
+                  'Schedule a match and turn on Show on Live tab so followers can track the countdown here.',
+              actionLabel: 'Schedule a match',
+              onAction: widget.onStartMatch,
+            ),
+          ),
+        ];
+      }
+      return [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 2, 20, 36),
+          sliver: SliverList.separated(
+            itemCount: upcomingMatches.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            itemBuilder: (_, i) => _LiveUpcomingMatchCard(
+              match: upcomingMatches[i],
+              serverNow: serverNow,
+              onTap: () => _openMatch(upcomingMatches[i].id),
+            ),
+          ),
+        ),
+      ];
+    }
+
     // Dedicated Tournaments filter
     if (_filter == _LiveFilter.tournaments) {
       if (tournaments.isEmpty) {
@@ -353,8 +394,10 @@ class _LiveTabViewState extends State<LiveTabView> with WidgetsBindingObserver {
     // All or Matches filter
     final showTournamentsStrip =
         _filter == _LiveFilter.all && tournaments.isNotEmpty;
-    final hasAnyContent =
-        liveMatches.isNotEmpty || recentMatches.isNotEmpty || showTournamentsStrip;
+    final hasAnyContent = liveMatches.isNotEmpty ||
+        upcomingMatches.isNotEmpty ||
+        recentMatches.isNotEmpty ||
+        showTournamentsStrip;
 
     if (!hasAnyContent) {
       return [
@@ -450,7 +493,7 @@ class _LiveTabViewState extends State<LiveTabView> with WidgetsBindingObserver {
             20,
             0,
             20,
-            recentMatches.isNotEmpty ? 18 : 36,
+            (upcomingMatches.isNotEmpty || recentMatches.isNotEmpty) ? 18 : 36,
           ),
           sliver: SliverList.separated(
             itemCount: liveMatches.length,
@@ -463,7 +506,52 @@ class _LiveTabViewState extends State<LiveTabView> with WidgetsBindingObserver {
           ),
         ),
       );
-    } else if (recentMatches.isNotEmpty) {
+    }
+
+    // 2b. Public Upcoming Scheduled Matches section
+    if (upcomingMatches.isNotEmpty) {
+      slivers.add(
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+            child: Row(
+              children: [
+                Icon(Icons.event_rounded, size: 15, color: c.pitchGreen),
+                const SizedBox(width: 6),
+                Text(
+                  'Upcoming',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const Spacer(),
+                Text(
+                  '${upcomingMatches.length} scheduled',
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      slivers.add(
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            0,
+            20,
+            recentMatches.isNotEmpty ? 18 : 36,
+          ),
+          sliver: SliverList.separated(
+            itemCount: upcomingMatches.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            itemBuilder: (_, i) => _LiveUpcomingMatchCard(
+              match: upcomingMatches[i],
+              serverNow: serverNow,
+              onTap: () => _openMatch(upcomingMatches[i].id),
+            ),
+          ),
+        ),
+      );
+    } else if (liveMatches.isEmpty && recentMatches.isNotEmpty) {
       slivers.add(
         SliverToBoxAdapter(
           child: Padding(
@@ -1155,6 +1243,198 @@ class _LiveEmptyState extends StatelessWidget {
               ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LiveUpcomingMatchCard extends StatelessWidget {
+  const _LiveUpcomingMatchCard({
+    required this.match,
+    required this.serverNow,
+    required this.onTap,
+  });
+
+  final LiveFeedMatch match;
+  final DateTime serverNow;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.crease;
+    final scheduledAt = match.scheduledAt;
+
+    return CreasePressable(
+      onTap: onTap,
+      child: GlassSurface(
+        borderColor: c.hairline,
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.event_rounded, size: 14, color: c.pitchGreen),
+                const SizedBox(width: 6),
+                Text(
+                  scheduledAt != null
+                      ? MatchConfig.formatScheduledCompact(
+                          scheduledAt,
+                          now: serverNow,
+                        )
+                      : 'Scheduled',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: c.pitchGreen,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.pillMutedBg,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    match.formatLabel,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          fontSize: 10.5,
+                          color: c.inkPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+                const Spacer(),
+                if (scheduledAt != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.surfaceKey,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: c.hairlineSubtle),
+                    ),
+                    child: Text(
+                      MatchConfig.formatCountdownChip(
+                        scheduledAt,
+                        now: serverNow,
+                      ),
+                      style: creaseNumeralStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: c.inkPrimary,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                CreaseTeamBadge(
+                  name: match.teamA,
+                  teamId: match.teamAId,
+                  avatarUrl: match.teamALogoUrl,
+                  size: 30,
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    match.teamA,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Text(
+                    'vs',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: c.inkSecondary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    match.teamB,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+                const SizedBox(width: 9),
+                CreaseTeamBadge(
+                  name: match.teamB,
+                  teamId: match.teamBId,
+                  avatarUrl: match.teamBLogoUrl,
+                  size: 30,
+                ),
+              ],
+            ),
+            if ((match.venue != null && match.venue!.isNotEmpty) ||
+                (match.tournamentName != null &&
+                    match.tournamentName!.isNotEmpty)) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  if (match.tournamentName != null &&
+                      match.tournamentName!.isNotEmpty) ...[
+                    Icon(
+                      Icons.emoji_events_outlined,
+                      size: 13.5,
+                      color: c.pitchGreen,
+                    ),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        match.tournamentName!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: c.pitchGreen,
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                    ),
+                  ],
+                  if (match.tournamentName != null &&
+                      match.tournamentName!.isNotEmpty &&
+                      match.venue != null &&
+                      match.venue!.isNotEmpty)
+                    Text('  ·  ', style: Theme.of(context).textTheme.bodySmall),
+                  if (match.venue != null && match.venue!.isNotEmpty) ...[
+                    Icon(
+                      Icons.location_on_outlined,
+                      size: 13.5,
+                      color: c.inkSecondary,
+                    ),
+                    const SizedBox(width: 3),
+                    Expanded(
+                      child: Text(
+                        match.venue!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ],
         ),
       ),
     );

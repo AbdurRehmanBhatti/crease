@@ -21,6 +21,7 @@ class LiveFeedMatch {
     this.tournamentId,
     this.tournamentName,
     this.venue,
+    this.scheduledAt,
     required this.status,
     required this.activeInnings,
     required this.battingSide,
@@ -53,7 +54,8 @@ class LiveFeedMatch {
   final String? tournamentId;
   final String? tournamentName;
   final String? venue;
-  final String status; // live | inningsBreak | completed | abandoned
+  final DateTime? scheduledAt;
+  final String status; // scheduled | live | inningsBreak | completed | abandoned
   final int activeInnings;
   final MatchSide battingSide;
   final MatchSide inn1BattingSide;
@@ -71,6 +73,7 @@ class LiveFeedMatch {
   final int ballsCount;
   final DateTime lastEventAt;
 
+  bool get isScheduled => status == 'scheduled';
   bool get isLive => status == 'live';
   bool get isInningsBreak => status == 'inningsBreak';
   bool get isCompleted => status == 'completed' || status == 'abandoned';
@@ -113,6 +116,11 @@ class LiveFeedMatch {
       tournamentId: _cleanString(map['tournament_id']),
       tournamentName: _cleanString(map['tournament_name']),
       venue: _cleanString(map['venue']),
+      scheduledAt: map['scheduled_at'] != null
+          ? DateTime.fromMillisecondsSinceEpoch(
+              (map['scheduled_at']! as num).toInt(),
+            )
+          : null,
       status: (map['status'] ?? 'live').toString(),
       activeInnings: ((map['active_innings'] as num?) ?? 1).toInt(),
       battingSide: MatchSide.fromName(map['batting_side'] as String?),
@@ -219,6 +227,7 @@ class LiveFeedSnapshot {
     required this.serverNow,
     required this.fetchedAt,
     required this.liveMatches,
+    this.upcomingMatches = const [],
     required this.recentMatches,
     required this.tournaments,
   });
@@ -226,17 +235,22 @@ class LiveFeedSnapshot {
   final DateTime serverNow;
   final DateTime fetchedAt;
   final List<LiveFeedMatch> liveMatches;
+  final List<LiveFeedMatch> upcomingMatches;
   final List<LiveFeedMatch> recentMatches;
   final List<LiveFeedTournament> tournaments;
 
   bool get isEmpty =>
-      liveMatches.isEmpty && recentMatches.isEmpty && tournaments.isEmpty;
+      liveMatches.isEmpty &&
+      upcomingMatches.isEmpty &&
+      recentMatches.isEmpty &&
+      tournaments.isEmpty;
 
   static LiveFeedSnapshot fromMap(Map<String, dynamic> map) {
     final serverNowMs =
         ((map['server_now_ms'] as num?) ?? DateTime.now().millisecondsSinceEpoch)
             .toInt();
     final rawLive = (map['live_matches'] as List?) ?? const [];
+    final rawUpcoming = (map['upcoming_matches'] as List?) ?? const [];
     final rawRecent = (map['recent_matches'] as List?) ?? const [];
     final rawTournaments = (map['tournaments'] as List?) ?? const [];
     return LiveFeedSnapshot(
@@ -244,6 +258,10 @@ class LiveFeedSnapshot {
       fetchedAt: DateTime.now(),
       liveMatches: [
         for (final r in rawLive)
+          if (r is Map) LiveFeedMatch.fromMap(Map<String, Object?>.from(r)),
+      ],
+      upcomingMatches: [
+        for (final r in rawUpcoming)
           if (r is Map) LiveFeedMatch.fromMap(Map<String, Object?>.from(r)),
       ],
       recentMatches: [

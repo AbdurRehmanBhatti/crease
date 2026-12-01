@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
@@ -8,30 +6,34 @@ import '../../domain/models.dart';
 import '../../domain/team_profile.dart';
 import '../../theme/crease_theme.dart';
 import '../../widgets/crease_ui.dart';
-import '../../widgets/glass_surface.dart';
 import '../../widgets/match_rules_section.dart';
 import '../auth/auth_sheet.dart';
 import '../live/widgets/live_broadcast_toggle.dart';
+import '../scorecard/pre_match_view.dart';
+import 'sheets/match_team_picker_sheet.dart';
+import 'sheets/opening_player_picker_sheet.dart';
+import 'widgets/new_match_widgets.dart';
 
-/// Quick Match creator: tappable team selectors, overs preset, and instant start.
+/// Opens the full-screen New Match / Schedule Match creator.
 Future<MatchConfig?> showQuickMatchSheet(
   BuildContext context, {
   Map<String, List<String>>? initialKnownTeams,
   String? defaultMyTeamName,
 }) {
-  return showModalBottomSheet<MatchConfig>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (ctx) => _QuickMatchSheet(
-      initialKnownTeams: initialKnownTeams,
-      defaultMyTeamName: defaultMyTeamName,
+  return Navigator.of(context).push<MatchConfig>(
+    MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => NewMatchScreen(
+        initialKnownTeams: initialKnownTeams,
+        defaultMyTeamName: defaultMyTeamName,
+      ),
     ),
   );
 }
 
-class _QuickMatchSheet extends StatefulWidget {
-  const _QuickMatchSheet({
+class NewMatchScreen extends StatefulWidget {
+  const NewMatchScreen({
+    super.key,
     this.initialKnownTeams,
     this.defaultMyTeamName,
   });
@@ -40,15 +42,16 @@ class _QuickMatchSheet extends StatefulWidget {
   final String? defaultMyTeamName;
 
   @override
-  State<_QuickMatchSheet> createState() => _QuickMatchSheetState();
+  State<NewMatchScreen> createState() => _NewMatchScreenState();
 }
 
-class _QuickMatchSheetState extends State<_QuickMatchSheet> {
+class _NewMatchScreenState extends State<NewMatchScreen> {
   static const _uuid = Uuid();
   final _strikerCtrl = TextEditingController();
   final _nonStrikerCtrl = TextEditingController();
   final _bowlerCtrl = TextEditingController();
   final _customOversCtrl = TextEditingController(text: '30');
+  final _venueCtrl = TextEditingController();
 
   String? _teamA;
   String? _teamB;
@@ -73,6 +76,8 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
   bool _isTestMatch = false;
   bool _showPlayers = false;
   bool _isPublicLive = false;
+  bool _isScheduleMode = false;
+  DateTime _scheduledAt = defaultMatchScheduleDateTime();
 
   @override
   void initState() {
@@ -159,411 +164,17 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
   }
 
   Future<void> _openTeamPicker({required bool isBatting}) async {
-    final otherSideName = ((isBatting ? _teamB : _teamA) ?? '').trim();
-    final otherSide = otherSideName.toLowerCase();
-    final otherSideId = isBatting ? _teamBId : _teamAId;
-    final searchCtrl = TextEditingController();
-    var remoteMatches = <({
-      String id,
-      String name,
-      String? location,
-      String profileCode,
-      List<String> players,
-      List<PlayerProfile> squad,
-    })>[];
-    var searchingRemote = false;
-    Timer? debounce;
-    var searchSeq = 0;
-
-    final picked = await showModalBottomSheet<
-        ({
-          String? id,
-          String name,
-          String? location,
-          List<String> players,
-          List<PlayerProfile> squad,
-        })>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        final c = ctx.crease;
-        final maxSheetHeight = MediaQuery.sizeOf(ctx).height * 0.72;
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            final q = searchCtrl.text.trim();
-            final qLower = q.toLowerCase();
-            final qNormalized = q.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toLowerCase();
-            final localEntries = _knownTeams.entries
-                .where(
-                  (e) => q.isEmpty || e.key.toLowerCase().contains(qLower),
-                )
-                .toList()
-              ..sort(
-                (a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()),
-              );
-            final localLower =
-                _knownTeams.keys.map((k) => k.toLowerCase()).toSet();
-            final remoteEntries = qNormalized.length < 4
-                ? const <({
-                    String id,
-                    String name,
-                    String? location,
-                    String profileCode,
-                    List<String> players,
-                    List<PlayerProfile> squad,
-                  })>[]
-                : remoteMatches;
-
-            final matchesOpposition =
-                q.isNotEmpty && otherSide.isNotEmpty && qLower == otherSide;
-            final exactLocalMatch = q.isNotEmpty && localLower.contains(qLower);
-            final exactRemoteMatch = q.isNotEmpty &&
-                remoteEntries.any(
-                  (r) =>
-                      r.name.toLowerCase() == qLower ||
-                      r.profileCode
-                              .replaceAll(RegExp(r'[^A-Za-z0-9]'), '')
-                              .toLowerCase() ==
-                          qNormalized,
-                );
-            final showCreateTop = q.isNotEmpty &&
-                !matchesOpposition &&
-                !exactLocalMatch &&
-                !exactRemoteMatch;
-            final totalRows = (showCreateTop ? 1 : 0) +
-                localEntries.length +
-                remoteEntries.length;
-
-            void scheduleSearch(String text) {
-              debounce?.cancel();
-              final trimmed = text.trim();
-              final norm = trimmed.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
-              if (norm.length < 4) {
-                if (remoteMatches.isNotEmpty || searchingRemote) {
-                  setModalState(() {
-                    remoteMatches = const [];
-                    searchingRemote = false;
-                  });
-                }
-                return;
-              }
-              final seq = ++searchSeq;
-              setModalState(() => searchingRemote = true);
-              debounce = Timer(const Duration(milliseconds: 280), () async {
-                final hit = await LocalEventStore.instance
-                    .lookupTeamByProfileCode(trimmed);
-                if (!ctx.mounted || seq != searchSeq) return;
-                setModalState(() {
-                  remoteMatches = (hit != null && !_savedTeamIds.contains(hit.id))
-                      ? [
-                          (
-                            id: hit.id,
-                            name: hit.name,
-                            location: hit.location,
-                            profileCode: hit.profileCode,
-                            players: hit.squad.map((p) => p.displayName).toList(),
-                            squad: hit.squad,
-                          ),
-                        ]
-                      : const [];
-                  searchingRemote = false;
-                });
-              });
-            }
-
-            void selectFromSubmit() {
-              if (q.isEmpty) return;
-              final localHit = localEntries
-                  .where((e) => e.key.toLowerCase() == qLower)
-                  .firstOrNull;
-              if (localHit != null) {
-                final hitId = _savedTeamIdByLowerName[localHit.key.toLowerCase()];
-                final sameTeam = (hitId != null && otherSideId != null)
-                    ? hitId == otherSideId
-                    : localHit.key.toLowerCase() == otherSide;
-                if (!sameTeam) {
-                  Navigator.pop(
-                    ctx,
-                    (
-                      id: hitId,
-                      name: localHit.key,
-                      location: _savedTeamLocationByLowerName[
-                          localHit.key.toLowerCase()],
-                      players: localHit.value,
-                      squad: const <PlayerProfile>[],
-                    ),
-                  );
-                  return;
-                }
-              }
-              final remoteHit = remoteEntries
-                  .where((r) => r.id != otherSideId)
-                  .firstOrNull;
-              if (remoteHit != null) {
-                Navigator.pop(
-                  ctx,
-                  (
-                    id: remoteHit.id,
-                    name: remoteHit.name,
-                    location: remoteHit.location,
-                    players: remoteHit.players,
-                    squad: remoteHit.squad,
-                  ),
-                );
-                return;
-              }
-              if (matchesOpposition) return;
-              Navigator.pop(
-                ctx,
-                (
-                  id: null,
-                  name: q,
-                  location: null,
-                  players: const <String>[],
-                  squad: const <PlayerProfile>[],
-                ),
-              );
-            }
-
-            return ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: maxSheetHeight),
-              child: GlassSurface(
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(CreaseRadius.sheet),
-                ),
-                fillColor: c.surfaceSheet,
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  14,
-                  20,
-                  16 + MediaQuery.viewInsetsOf(ctx).bottom,
-                ),
-                child: SafeArea(
-                  top: false,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      CreaseSheetHeader(
-                        title: isBatting
-                            ? 'Select batting team'
-                            : 'Select bowling team',
-                        subtitle:
-                            'Pick a saved team, enter an opponent\'s Team ID (e.g. BX-4K9M), or type a new name.',
-                      ),
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: searchCtrl,
-                        autofocus: true,
-                        textCapitalization: TextCapitalization.words,
-                        onChanged: (v) {
-                          setModalState(() {});
-                          scheduleSearch(v);
-                        },
-                        onSubmitted: (_) => selectFromSubmit(),
-                        decoration: InputDecoration(
-                          prefixIcon:
-                              const Icon(Icons.search_rounded, size: 20),
-                          hintText: 'Team name or Team ID (e.g. BX-4K9M)',
-                          suffixIcon: searchingRemote
-                              ? const Padding(
-                                  padding: EdgeInsets.all(12),
-                                  child: SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  ),
-                                )
-                              : q.isEmpty
-                                  ? null
-                                  : IconButton(
-                                      tooltip: 'Clear search',
-                                      icon: const Icon(
-                                        Icons.close_rounded,
-                                        size: 18,
-                                      ),
-                                      onPressed: () {
-                                        searchCtrl.clear();
-                                        scheduleSearch('');
-                                        setModalState(() {});
-                                      },
-                                    ),
-                        ),
-                      ),
-                      if (totalRows == 0) ...[
-                        const SizedBox(height: 14),
-                        Text(
-                          matchesOpposition
-                              ? '"$q" is already selected as the opposition.'
-                              : q.length < 2
-                                  ? 'Type a team name to search Crease or start with a new team.'
-                                  : searchingRemote
-                                      ? 'Searching Crease…'
-                                      : 'No saved teams match "$q".',
-                          textAlign: TextAlign.center,
-                          style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                                color: matchesOpposition ? c.wicketRed : null,
-                              ),
-                        ),
-                      ] else ...[
-                        const SizedBox(height: 10),
-                        Flexible(
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: c.surfaceKey,
-                              borderRadius:
-                                  BorderRadius.circular(CreaseRadius.control),
-                              border: Border.all(color: c.hairlineSubtle),
-                            ),
-                            child: ListView.separated(
-                              shrinkWrap: true,
-                              itemCount: totalRows,
-                              separatorBuilder: (_, _) =>
-                                  Divider(height: 1, color: c.hairlineSubtle),
-                              itemBuilder: (ctx, i) {
-                                var cursor = i;
-                                if (showCreateTop) {
-                                  if (cursor == 0) {
-                                    return ListTile(
-                                      dense: true,
-                                      leading: Container(
-                                        width: 30,
-                                        height: 30,
-                                        decoration: BoxDecoration(
-                                          color: c.pitchGreenSoft,
-                                          borderRadius:
-                                              BorderRadius.circular(8),
-                                        ),
-                                        child: Icon(
-                                          Icons.add_rounded,
-                                          size: 18,
-                                          color: c.pitchGreen,
-                                        ),
-                                      ),
-                                      title: Text(
-                                        'Use "$q" as new team',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(ctx)
-                                            .textTheme
-                                            .titleSmall
-                                            ?.copyWith(color: c.pitchGreen),
-                                      ),
-                                      onTap: () => Navigator.pop(
-                                        ctx,
-                                        (
-                                          id: null,
-                                          name: q,
-                                          location: null,
-                                          players: const <String>[],
-                                          squad: const <PlayerProfile>[],
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                  cursor--;
-                                }
-                                final isLocal = cursor < localEntries.length;
-                                final remoteItem = isLocal
-                                    ? null
-                                    : remoteEntries[
-                                        cursor - localEntries.length];
-                                final name = isLocal
-                                    ? localEntries[cursor].key
-                                    : remoteItem!.name;
-                                final players = isLocal
-                                    ? localEntries[cursor].value
-                                    : remoteItem!.players;
-                                final rowId = isLocal
-                                    ? _savedTeamIdByLowerName[
-                                        name.toLowerCase()]
-                                    : remoteItem!.id;
-                                final rowLocation = isLocal
-                                    ? _savedTeamLocationByLowerName[
-                                        name.toLowerCase()]
-                                    : remoteItem!.location;
-                                final disabled = (rowId != null &&
-                                        otherSideId != null)
-                                    ? rowId == otherSideId
-                                    : (isLocal &&
-                                        name.toLowerCase() == otherSide);
-                                final count = players.length;
-                                final sub = disabled
-                                    ? 'Already selected as opposition'
-                                    : isLocal
-                                        ? [
-                                            if (rowLocation != null &&
-                                                rowLocation.isNotEmpty)
-                                              rowLocation,
-                                            if (count > 0)
-                                              '$count saved player${count == 1 ? '' : 's'}'
-                                            else
-                                              'Your saved team',
-                                          ].join(' · ')
-                                        : [
-                                            remoteItem!.profileCode,
-                                            if (rowLocation != null &&
-                                                rowLocation.isNotEmpty)
-                                              rowLocation,
-                                            if (count > 0)
-                                              '$count player${count == 1 ? '' : 's'}',
-                                          ].join(' · ');
-                                return ListTile(
-                                  dense: true,
-                                  enabled: !disabled,
-                                  leading: CreaseTeamBadge(
-                                    name: name,
-                                    teamId: rowId,
-                                    size: 30,
-                                  ),
-                                  title: Text(
-                                    name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  subtitle: Text(sub),
-                                  trailing: disabled
-                                      ? null
-                                      : Icon(
-                                          Icons.chevron_right_rounded,
-                                          color: c.inkSecondary,
-                                        ),
-                                  onTap: disabled
-                                      ? null
-                                      : () => Navigator.pop(
-                                            ctx,
-                                            (
-                                              id: rowId,
-                                              name: name,
-                                              location: rowLocation,
-                                              players: players,
-                                              squad: isLocal
-                                                  ? const <PlayerProfile>[]
-                                                  : remoteItem!.squad,
-                                            ),
-                                          ),
-                                );
-                              },
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
+    final picked = await showMatchTeamPickerSheet(
+      context,
+      isBatting: isBatting,
+      isScheduleMode: _isScheduleMode,
+      otherSideName: isBatting ? _teamB : _teamA,
+      otherSideId: isBatting ? _teamBId : _teamAId,
+      knownTeams: _knownTeams,
+      savedTeamIds: _savedTeamIds,
+      savedTeamIdByLowerName: _savedTeamIdByLowerName,
+      savedTeamLocationByLowerName: _savedTeamLocationByLowerName,
     );
-
-    debounce?.cancel();
-    Future<void>.delayed(const Duration(milliseconds: 500), searchCtrl.dispose);
-
     if (picked == null || !mounted) return;
     final roster = List<String>.from(picked.players);
     final finalPickedName = picked.name.trim();
@@ -596,218 +207,14 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
     String? excludePlayer,
     required bool isBattingSide,
   }) async {
-    final current = controller.text.trim();
-    final excludeLower = excludePlayer?.trim().toLowerCase();
-    final searchCtrl = TextEditingController();
-    final squad = roster
-        .where((p) => p.trim().isNotEmpty && !LocalEventStore.isPlaceholderPlayerName(p))
-        .toList();
-
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        final c = ctx.crease;
-        final maxSheetHeight = MediaQuery.sizeOf(ctx).height * 0.65;
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            final q = searchCtrl.text.trim();
-            final qLower = q.toLowerCase();
-            final filtered = squad
-                .where((p) => q.isEmpty || p.toLowerCase().contains(qLower))
-                .toList();
-            final exactInSquad =
-                q.isNotEmpty && squad.any((p) => p.toLowerCase() == qLower);
-            final matchesExcluded =
-                q.isNotEmpty && excludeLower != null && qLower == excludeLower;
-            final showCustom =
-                q.isNotEmpty && !exactInSquad && !matchesExcluded;
-
-            void submitQuery() {
-              if (q.isEmpty || matchesExcluded) return;
-              final exact = squad
-                  .where((p) => p.toLowerCase() == qLower)
-                  .firstOrNull;
-              Navigator.pop(ctx, exact ?? q);
-            }
-
-            return Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.of(ctx).viewInsets.bottom,
-              ),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: maxSheetHeight),
-                child: GlassSurface(
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(CreaseRadius.sheet),
-                  ),
-                  fillColor: c.surfaceSheet,
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
-                  child: SafeArea(
-                    top: false,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        CreaseSheetHeader(
-                          title: title,
-                          subtitle: teamName != null && teamName.isNotEmpty
-                              ? teamName
-                              : 'Pick from squad or type a player name',
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: searchCtrl,
-                          autofocus: squad.isEmpty,
-                          textCapitalization: TextCapitalization.words,
-                          textInputAction: TextInputAction.done,
-                          onChanged: (_) => setModalState(() {}),
-                          onSubmitted: (_) => submitQuery(),
-                          decoration: InputDecoration(
-                            hintText: squad.isEmpty
-                                ? 'Type player name'
-                                : 'Search squad or type a name',
-                            prefixIcon: const Icon(
-                              Icons.search_rounded,
-                              size: 19,
-                            ),
-                            suffixIcon: searchCtrl.text.isEmpty
-                                ? null
-                                : IconButton(
-                                    icon: const Icon(
-                                      Icons.close_rounded,
-                                      size: 18,
-                                    ),
-                                    onPressed: () {
-                                      searchCtrl.clear();
-                                      setModalState(() {});
-                                    },
-                                  ),
-                          ),
-                        ),
-                        if (matchesExcluded) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            'Already selected for the other crease end.',
-                            style: Theme.of(ctx)
-                                .textTheme
-                                .labelMedium
-                                ?.copyWith(color: c.inkSecondary),
-                          ),
-                        ],
-                        if (showCustom || filtered.isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          Flexible(
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: c.surfaceKey,
-                                borderRadius: BorderRadius.circular(
-                                  CreaseRadius.control,
-                                ),
-                                border: Border.all(color: c.hairline),
-                              ),
-                              child: ListView.separated(
-                                shrinkWrap: true,
-                                padding: const EdgeInsets.symmetric(vertical: 4),
-                                itemCount:
-                                    (showCustom ? 1 : 0) + filtered.length,
-                                separatorBuilder: (_, _) => Divider(
-                                  height: 1,
-                                  indent: 14,
-                                  endIndent: 14,
-                                  color: c.hairline,
-                                ),
-                                itemBuilder: (ctx, i) {
-                                  if (showCustom && i == 0) {
-                                    return ListTile(
-                                      dense: true,
-                                      leading: Container(
-                                        width: 28,
-                                        height: 28,
-                                        alignment: Alignment.center,
-                                        decoration: BoxDecoration(
-                                          color: c.pitchGreen
-                                              .withValues(alpha: 0.14),
-                                          borderRadius:
-                                              BorderRadius.circular(8),
-                                        ),
-                                        child: Icon(
-                                          Icons.person_add_alt_1_rounded,
-                                          size: 15,
-                                          color: c.pitchGreen,
-                                        ),
-                                      ),
-                                      title: Text(
-                                        'Use "$q"',
-                                        style: TextStyle(
-                                          color: c.pitchGreen,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      onTap: () => Navigator.pop(ctx, q),
-                                    );
-                                  }
-                                  final name =
-                                      filtered[i - (showCustom ? 1 : 0)];
-                                  final isExcluded = excludeLower != null &&
-                                      name.toLowerCase() == excludeLower;
-                                  final isSelected =
-                                      name.toLowerCase() ==
-                                          current.toLowerCase();
-                                  return ListTile(
-                                    dense: true,
-                                    enabled: !isExcluded,
-                                    title: Text(
-                                      name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontWeight: isSelected
-                                            ? FontWeight.w600
-                                            : FontWeight.w500,
-                                      ),
-                                    ),
-                                    subtitle: isExcluded
-                                        ? const Text('Already on crease')
-                                        : null,
-                                    trailing: isSelected
-                                        ? Icon(
-                                            Icons.check_rounded,
-                                            size: 18,
-                                            color: c.pitchGreen,
-                                          )
-                                        : null,
-                                    onTap: isExcluded
-                                        ? null
-                                        : () => Navigator.pop(ctx, name),
-                                  );
-                                },
-                              ),
-                            ),
-                          ),
-                        ] else if (squad.isEmpty && q.isEmpty) ...[
-                          const SizedBox(height: 12),
-                          Text(
-                            'No saved squad yet — type a name above and tap done.',
-                            style: Theme.of(ctx)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(color: c.inkSecondary),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
+    final picked = await showOpeningPlayerPickerSheet(
+      context,
+      title: title,
+      teamName: teamName,
+      roster: roster,
+      currentPlayer: controller.text,
+      excludePlayer: excludePlayer,
     );
-
-    Future<void>.delayed(const Duration(milliseconds: 500), searchCtrl.dispose);
     if (picked == null || picked.trim().isEmpty || !mounted) return;
     final clean = picked.trim();
     setState(() {
@@ -830,7 +237,48 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
     _nonStrikerCtrl.dispose();
     _bowlerCtrl.dispose();
     _customOversCtrl.dispose();
+    _venueCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickScheduleDate() async {
+    final now = DateTime.now();
+    final initial = _scheduledAt.isBefore(now.subtract(const Duration(days: 1)))
+        ? now
+        : _scheduledAt;
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: now.add(const Duration(days: 365 * 2)),
+    );
+    if (date == null || !mounted) return;
+    setState(() {
+      _scheduledAt = DateTime(
+        date.year,
+        date.month,
+        date.day,
+        _scheduledAt.hour,
+        _scheduledAt.minute,
+      );
+    });
+  }
+
+  Future<void> _pickScheduleTime() async {
+    final tod = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_scheduledAt),
+    );
+    if (tod == null || !mounted) return;
+    setState(() {
+      _scheduledAt = DateTime(
+        _scheduledAt.year,
+        _scheduledAt.month,
+        _scheduledAt.day,
+        tod.hour,
+        tod.minute,
+      );
+    });
   }
 
   String get _openingPlayersPreview {
@@ -940,6 +388,15 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
       if (bowler1Id != null && !squadBIds.contains(bowler1Id)) bowler1Id,
     ];
 
+    final explicitVenue = _venueCtrl.text.trim();
+    final resolvedVenue = explicitVenue.isNotEmpty
+        ? explicitVenue
+        : ((_teamALocation != null && _teamALocation!.trim().isNotEmpty)
+            ? _teamALocation!.trim()
+            : ((_teamBLocation != null && _teamBLocation!.trim().isNotEmpty)
+                ? _teamBLocation!.trim()
+                : null));
+
     final config = MatchConfig(
       id: _uuid.v4(),
       teamA: teamA,
@@ -947,8 +404,8 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
       teamAId: _teamAId,
       teamBId: _teamBId,
       battingFirstSide: MatchSide.a,
-      tossWinnerSide: _tossWinnerSide,
-      tossDecision: _tossWinnerSide == null
+      tossWinnerSide: _isScheduleMode ? null : _tossWinnerSide,
+      tossDecision: (_isScheduleMode || _tossWinnerSide == null)
           ? null
           : (_tossWinnerSide == MatchSide.a
               ? TossDecision.bat
@@ -958,9 +415,9 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
       lastManStands: _lastManStands,
       maxOversPerBowler: _isTestMatch ? null : _maxOversPerBowler,
       formatLabel: _isTestMatch ? 'TEST' : _formatForOvers(oversLimit),
-      openingStriker1Id: striker1Id,
-      openingNonStriker1Id: nonStriker1Id,
-      openingBowler1Id: bowler1Id,
+      openingStriker1Id: _isScheduleMode ? null : striker1Id,
+      openingNonStriker1Id: _isScheduleMode ? null : nonStriker1Id,
+      openingBowler1Id: _isScheduleMode ? null : bowler1Id,
       teamAPlayerIds: rosterAIds,
       teamBPlayerIds: rosterBIds,
       adHocPlayers: adHoc,
@@ -968,11 +425,8 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
       visibility: _isPublicLive
           ? BroadcastVisibility.public
           : BroadcastVisibility.unlisted,
-      venue: (_teamALocation != null && _teamALocation!.trim().isNotEmpty)
-          ? _teamALocation!.trim()
-          : ((_teamBLocation != null && _teamBLocation!.trim().isNotEmpty)
-              ? _teamBLocation!.trim()
-              : null),
+      venue: resolvedVenue,
+      scheduledAt: _isScheduleMode ? _scheduledAt : null,
       createdAt: DateTime.now(),
     );
     Navigator.pop(context, config);
@@ -996,24 +450,89 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
     final c = context.crease;
     final canStart = _teamA != null && _teamB != null;
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-      child: GlassSurface(
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(CreaseRadius.sheet),
+    Widget formatChip({
+      required String label,
+      required bool selected,
+      required VoidCallback onTap,
+    }) {
+      return Builder(
+        builder: (chipCtx) => ChoiceChip(
+          label: Text(label),
+          selected: selected,
+          showCheckmark: false,
+          selectedColor: c.pitchGreen,
+          backgroundColor: c.surfaceGlass,
+          labelStyle: TextStyle(
+            color: selected ? c.onPitchGreen : c.inkPrimary,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          ),
+          side: BorderSide(
+            color: selected ? c.pitchGreen : c.hairline,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(CreaseRadius.control),
+          ),
+          onSelected: (_) {
+            onTap();
+            Scrollable.ensureVisible(
+              chipCtx,
+              duration: MediaQuery.disableAnimationsOf(chipCtx)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              alignment: 0.5,
+            );
+          },
         ),
-        fillColor: c.surfaceSheet,
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-        child: SafeArea(
-          top: false,
-          child: SingleChildScrollView(
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: c.ground,
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Close',
+          icon: const Icon(Icons.close_rounded),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        title: Text(_isScheduleMode ? 'Schedule match' : 'New match'),
+        centerTitle: false,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(0, 8, 0, 28),
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const CreaseSheetHeader(
-                  title: 'New match',
-                  subtitle: 'Pick both teams and overs to open the scoring pad.',
+                CreaseSegmentedControl<bool>(
+                  selected: _isScheduleMode,
+                  onChanged: (v) {
+                    setState(() {
+                      _isScheduleMode = v;
+                      if (v && _venueCtrl.text.trim().isEmpty) {
+                        final defaultLoc = _teamALocation?.trim() ??
+                            _teamBLocation?.trim() ??
+                            '';
+                        if (defaultLoc.isNotEmpty) {
+                          _venueCtrl.text = defaultLoc;
+                        }
+                      }
+                    });
+                  },
+                  items: const [
+                    (
+                      value: false,
+                      label: 'Play now',
+                      icon: Icons.play_arrow_rounded,
+                    ),
+                    (
+                      value: true,
+                      label: 'Schedule',
+                      icon: Icons.event_rounded,
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 16),
                 IntrinsicHeight(
@@ -1021,8 +540,8 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(
-                        child: _TeamSelectorTile(
-                          label: 'Batting first',
+                        child: TeamSelectorTile(
+                          label: _isScheduleMode ? 'Team A' : 'Batting first',
                           teamName: _teamA,
                           teamId: _teamAId,
                           subtitle: (_teamA != null &&
@@ -1038,7 +557,7 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
                         padding: const EdgeInsets.symmetric(horizontal: 4),
                         child: Center(
                           child: IconButton(
-                            tooltip: 'Swap batting & bowling',
+                            tooltip: 'Swap teams',
                             visualDensity: VisualDensity.compact,
                             onPressed: (_teamA != null || _teamB != null)
                                 ? _swapTeams
@@ -1054,8 +573,8 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
                         ),
                       ),
                       Expanded(
-                        child: _TeamSelectorTile(
-                          label: 'Bowling first',
+                        child: TeamSelectorTile(
+                          label: _isScheduleMode ? 'Team B' : 'Bowling first',
                           teamName: _teamB,
                           teamId: _teamBId,
                           subtitle: (_teamA != null &&
@@ -1070,9 +589,48 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
                     ],
                   ),
                 ),
-                if (canStart) ...[
+                if (_isScheduleMode) ...[
                   const SizedBox(height: 12),
-                  _QuickTossRow(
+                  Row(
+                    children: [
+                      Expanded(
+                        child: QuickScheduleTile(
+                          label: 'Match date',
+                          value: MatchConfig.formatScheduledFull(_scheduledAt)
+                              .split(' · ')
+                              .first,
+                          icon: Icons.calendar_today_rounded,
+                          onTap: _pickScheduleDate,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: QuickScheduleTile(
+                          label: 'Start time',
+                          value: MatchConfig.formatTime12h(_scheduledAt),
+                          icon: Icons.schedule_rounded,
+                          onTap: _pickScheduleTime,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _venueCtrl,
+                    textCapitalization: TextCapitalization.words,
+                    textInputAction: TextInputAction.done,
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: c.surfaceGlass,
+                      labelText: 'Venue / Ground (optional)',
+                      hintText: 'e.g. Bahria Town Phase 7',
+                      prefixIcon:
+                          const Icon(Icons.location_on_outlined, size: 20),
+                    ),
+                  ),
+                ] else if (canStart) ...[
+                  const SizedBox(height: 12),
+                  QuickTossRow(
                     teamA: _teamA!,
                     teamB: _teamB!,
                     tossWinnerSide: _tossWinnerSide,
@@ -1081,264 +639,240 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
                     }),
                   ),
                 ],
-                const SizedBox(height: 16),
+                const SizedBox(height: 20),
                 Text(
                   'Format / overs',
                   style: Theme.of(context).textTheme.labelMedium,
                 ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final entry in const [
-                      (5, '5'),
-                      (6, '6'),
-                      (8, '8'),
-                      (10, 'T10'),
-                      (20, 'T20'),
-                      (50, 'ODI (50)'),
-                    ])
-                      ChoiceChip(
-                        label: Text(entry.$2),
-                        selected: !_isTestMatch &&
-                            !_isCustomOvers &&
-                            _overs == entry.$1,
-                        selectedColor: c.pitchGreen,
-                        labelStyle: TextStyle(
-                          color: (!_isTestMatch &&
-                                  !_isCustomOvers &&
-                                  _overs == entry.$1)
-                              ? Colors.white
-                              : c.inkPrimary,
-                          fontWeight: (!_isTestMatch &&
-                                  !_isCustomOvers &&
-                                  _overs == entry.$1)
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                        ),
-                        side: BorderSide(
-                          color: (!_isTestMatch &&
-                                  !_isCustomOvers &&
-                                  _overs == entry.$1)
-                              ? c.pitchGreen
-                              : c.hairline,
-                        ),
-                        onSelected: (_) => setState(() {
-                          _isTestMatch = false;
-                          _isCustomOvers = false;
-                          _overs = entry.$1;
-                        }),
-                      ),
-                    ChoiceChip(
-                      label: const Text('Test (4 inn)'),
-                      selected: _isTestMatch,
-                      selectedColor: c.pitchGreen,
-                      labelStyle: TextStyle(
-                        color: _isTestMatch ? Colors.white : c.inkPrimary,
-                        fontWeight:
-                            _isTestMatch ? FontWeight.w600 : FontWeight.w500,
-                      ),
-                      side: BorderSide(
-                        color: _isTestMatch ? c.pitchGreen : c.hairline,
-                      ),
-                      onSelected: (_) => setState(() {
-                        _isTestMatch = true;
-                        _isCustomOvers = false;
-                      }),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Custom'),
-                      selected: !_isTestMatch && _isCustomOvers,
-                      selectedColor: c.pitchGreen,
-                      labelStyle: TextStyle(
-                        color: (!_isTestMatch && _isCustomOvers)
-                            ? Colors.white
-                            : c.inkPrimary,
-                        fontWeight: (!_isTestMatch && _isCustomOvers)
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                      ),
-                      side: BorderSide(
-                        color: (!_isTestMatch && _isCustomOvers)
-                            ? c.pitchGreen
-                            : c.hairline,
-                      ),
-                      onSelected: (_) => setState(() {
-                        _isTestMatch = false;
-                        _isCustomOvers = true;
-                      }),
-                    ),
-                  ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Row(
+              children: [
+                for (final entry in const [
+                  (5, '5'),
+                  (6, '6'),
+                  (8, '8'),
+                  (10, 'T10'),
+                  (20, 'T20'),
+                  (50, 'ODI (50)'),
+                ]) ...[
+                  formatChip(
+                    label: entry.$2,
+                    selected: !_isTestMatch &&
+                        !_isCustomOvers &&
+                        _overs == entry.$1,
+                    onTap: () => setState(() {
+                      _isTestMatch = false;
+                      _isCustomOvers = false;
+                      _overs = entry.$1;
+                    }),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                formatChip(
+                  label: 'Test (4 inn)',
+                  selected: _isTestMatch,
+                  onTap: () => setState(() {
+                    _isTestMatch = true;
+                    _isCustomOvers = false;
+                  }),
                 ),
+                const SizedBox(width: 8),
+                formatChip(
+                  label: 'Custom',
+                  selected: !_isTestMatch && _isCustomOvers,
+                  onTap: () => setState(() {
+                    _isTestMatch = false;
+                    _isCustomOvers = true;
+                  }),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 if (!_isTestMatch && _isCustomOvers) ...[
                   const SizedBox(height: 12),
                   TextField(
                     controller: _customOversCtrl,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: c.surfaceGlass,
                       labelText: 'Custom overs per innings',
                       hintText: 'e.g. 15, 25, 40',
                     ),
                   ),
                 ],
-                const SizedBox(height: 14),
-                Container(
-                  decoration: BoxDecoration(
-                    color: c.surfaceKey,
-                    borderRadius: BorderRadius.circular(CreaseRadius.control),
-                    border: Border.all(color: c.hairline),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      CreasePressable(
-                        onTap: () =>
-                            setState(() => _showPlayers = !_showPlayers),
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Row(
-                                      children: [
+                if (!_isScheduleMode) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: c.surfaceGlass,
+                      borderRadius: BorderRadius.circular(CreaseRadius.control),
+                      border: Border.all(color: c.hairline),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        CreasePressable(
+                          onTap: () =>
+                              setState(() => _showPlayers = !_showPlayers),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Text(
+                                            'Opening players',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleSmall
+                                                ?.copyWith(
+                                                  color: c.inkPrimary,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            'Optional',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelSmall
+                                                ?.copyWith(
+                                                  color: c.inkSecondary,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
+                                      if (!_showPlayers) ...[
+                                        const SizedBox(height: 2),
                                         Text(
-                                          'Opening players',
+                                          _openingPlayersPreview,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
                                           style: Theme.of(context)
                                               .textTheme
-                                              .titleSmall
-                                              ?.copyWith(
-                                                color: c.inkPrimary,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          'Optional',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .labelSmall
-                                              ?.copyWith(
-                                                color: c.inkSecondary,
-                                              ),
+                                              .bodySmall
+                                              ?.copyWith(color: c.inkSecondary),
                                         ),
                                       ],
-                                    ),
-                                    if (!_showPlayers) ...[
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        _openingPlayersPreview,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall
-                                            ?.copyWith(color: c.inkSecondary),
-                                      ),
                                     ],
-                                  ],
+                                  ),
                                 ),
-                              ),
-                              Icon(
-                                _showPlayers
-                                    ? Icons.keyboard_arrow_up_rounded
-                                    : Icons.keyboard_arrow_down_rounded,
-                                size: 20,
-                                color: c.inkSecondary,
-                              ),
-                            ],
+                                Icon(
+                                  _showPlayers
+                                      ? Icons.keyboard_arrow_up_rounded
+                                      : Icons.keyboard_arrow_down_rounded,
+                                  size: 20,
+                                  color: c.inkSecondary,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                      AnimatedSize(
-                        duration: const Duration(milliseconds: 180),
-                        curve: Curves.easeOutCubic,
-                        alignment: Alignment.topCenter,
-                        child: _showPlayers
-                            ? Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Divider(height: 1, color: c.hairline),
-                                  Padding(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      12,
-                                      10,
-                                      12,
-                                      12,
-                                    ),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: _PlayerSelectorField(
-                                                label: 'Striker',
-                                                playerName:
-                                                    _strikerCtrl.text.trim(),
-                                                placeholder: 'Select batter',
-                                                onTap: () =>
-                                                    _openOpeningPlayerPicker(
-                                                  title: 'Select striker',
-                                                  teamName: _teamA,
-                                                  roster: _teamARoster,
-                                                  controller: _strikerCtrl,
-                                                  excludePlayer:
-                                                      _nonStrikerCtrl.text,
-                                                  isBattingSide: true,
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 180),
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: _showPlayers
+                              ? Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Divider(height: 1, color: c.hairline),
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        12,
+                                        10,
+                                        12,
+                                        12,
+                                      ),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: PlayerSelectorField(
+                                                  label: 'Striker',
+                                                  playerName:
+                                                      _strikerCtrl.text.trim(),
+                                                  placeholder: 'Select batter',
+                                                  onTap: () =>
+                                                      _openOpeningPlayerPicker(
+                                                    title: 'Select striker',
+                                                    teamName: _teamA,
+                                                    roster: _teamARoster,
+                                                    controller: _strikerCtrl,
+                                                    excludePlayer:
+                                                        _nonStrikerCtrl.text,
+                                                    isBattingSide: true,
+                                                  ),
                                                 ),
                                               ),
-                                            ),
-                                            const SizedBox(width: 10),
-                                            Expanded(
-                                              child: _PlayerSelectorField(
-                                                label: 'Non-striker',
-                                                playerName:
-                                                    _nonStrikerCtrl.text.trim(),
-                                                placeholder: 'Select batter',
-                                                onTap: () =>
-                                                    _openOpeningPlayerPicker(
-                                                  title: 'Select non-striker',
-                                                  teamName: _teamA,
-                                                  roster: _teamARoster,
-                                                  controller: _nonStrikerCtrl,
-                                                  excludePlayer:
-                                                      _strikerCtrl.text,
-                                                  isBattingSide: true,
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                child: PlayerSelectorField(
+                                                  label: 'Non-striker',
+                                                  playerName: _nonStrikerCtrl
+                                                      .text
+                                                      .trim(),
+                                                  placeholder: 'Select batter',
+                                                  onTap: () =>
+                                                      _openOpeningPlayerPicker(
+                                                    title: 'Select non-striker',
+                                                    teamName: _teamA,
+                                                    roster: _teamARoster,
+                                                    controller: _nonStrikerCtrl,
+                                                    excludePlayer:
+                                                        _strikerCtrl.text,
+                                                    isBattingSide: true,
+                                                  ),
                                                 ),
                                               ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 10),
-                                        _PlayerSelectorField(
-                                          label: 'Opening bowler',
-                                          playerName: _bowlerCtrl.text.trim(),
-                                          placeholder: 'Select bowler',
-                                          onTap: () =>
-                                              _openOpeningPlayerPicker(
-                                            title: 'Select opening bowler',
-                                            teamName: _teamB,
-                                            roster: _teamBRoster,
-                                            controller: _bowlerCtrl,
-                                            isBattingSide: false,
+                                            ],
                                           ),
-                                        ),
-                                      ],
+                                          const SizedBox(height: 10),
+                                          PlayerSelectorField(
+                                            label: 'Opening bowler',
+                                            playerName: _bowlerCtrl.text.trim(),
+                                            placeholder: 'Select bowler',
+                                            onTap: () =>
+                                                _openOpeningPlayerPicker(
+                                              title: 'Select opening bowler',
+                                              teamName: _teamB,
+                                              roster: _teamBRoster,
+                                              controller: _bowlerCtrl,
+                                              isBattingSide: false,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                ],
-                              )
-                            : const SizedBox.shrink(),
-                      ),
-                    ],
+                                  ],
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                ],
                 const SizedBox(height: 12),
                 MatchRulesSection(
                   playersPerSide: _playersPerSide,
@@ -1346,6 +880,7 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
                   maxOversPerBowler: _maxOversPerBowler,
                   oversLimit: _isTestMatch ? 0 : _resolvedOvers,
                   isTestMatch: _isTestMatch,
+                  fillColor: c.surfaceGlass,
                   onPlayersPerSideChanged: (v) =>
                       setState(() => _playersPerSide = v),
                   onLastManStandsChanged: (v) =>
@@ -1356,328 +891,36 @@ class _QuickMatchSheetState extends State<_QuickMatchSheet> {
                 const SizedBox(height: 12),
                 LiveBroadcastToggleTile(
                   isPublic: _isPublicLive,
+                  isScheduled: _isScheduleMode,
+                  fillColor: c.surfaceGlass,
                   onChanged: _togglePublicLive,
                 ),
-                const SizedBox(height: 16),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(52),
-                  ),
-                  onPressed: canStart ? _start : null,
-                  child: Text(
-                    canStart ? 'Start scoring' : 'Select both teams to start',
-                  ),
-                ),
               ],
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TeamSelectorTile extends StatelessWidget {
-  const _TeamSelectorTile({
-    required this.label,
-    required this.teamName,
-    this.teamId,
-    this.subtitle,
-    required this.onTap,
-  });
-
-  final String label;
-  final String? teamName;
-  final String? teamId;
-  final String? subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.crease;
-    final hasTeam = teamName != null && teamName!.isNotEmpty;
-    final cleanSub = subtitle?.trim();
-    final hasSub = hasTeam && cleanSub != null && cleanSub.isNotEmpty;
-    return CreasePressable(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-        decoration: BoxDecoration(
-          color: c.surfaceKey,
-          borderRadius: BorderRadius.circular(CreaseRadius.control),
-          border: Border.all(
-            color: hasTeam ? c.pitchGreen.withValues(alpha: 0.45) : c.hairline,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    fontSize: 11,
-                    color: c.inkSecondary,
-                  ),
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                if (hasTeam)
-                  CreaseTeamBadge(
-                    name: teamName!,
-                    teamId: teamId,
-                    size: 24,
-                  )
-                else
-                  Container(
-                    width: 24,
-                    height: 24,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: c.pillMutedBg,
-                      borderRadius: BorderRadius.circular(7),
-                    ),
-                    child: Icon(
-                      Icons.search_rounded,
-                      size: 14,
-                      color: c.inkSecondary,
-                    ),
-                  ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        hasTeam ? teamName! : 'Select team',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              color: hasTeam ? c.inkPrimary : c.inkSecondary,
-                              fontWeight:
-                                  hasTeam ? FontWeight.w600 : FontWeight.w500,
-                            ),
-                      ),
-                      if (hasSub)
-                        Text(
-                          cleanSub,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              Theme.of(context).textTheme.labelSmall?.copyWith(
-                                    fontSize: 10,
-                                    color: c.inkSecondary,
-                                  ),
-                        ),
-                    ],
-                  ),
-                ),
-                Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  size: 18,
-                  color: c.inkSecondary,
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PlayerSelectorField extends StatelessWidget {
-  const _PlayerSelectorField({
-    required this.label,
-    required this.playerName,
-    required this.placeholder,
-    required this.onTap,
-  });
-
-  final String label;
-  final String playerName;
-  final String placeholder;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.crease;
-    final display = playerName.isEmpty ? placeholder : playerName;
-    final isPlaceholder =
-        playerName.isEmpty || LocalEventStore.isPlaceholderPlayerName(playerName);
-    return CreasePressable(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
-        decoration: BoxDecoration(
-          color: c.surfaceSheet,
-          borderRadius: BorderRadius.circular(CreaseRadius.control - 2),
-          border: Border.all(color: c.hairline),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    label,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          fontSize: 10,
-                          color: c.inkSecondary,
-                        ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    display,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: isPlaceholder ? c.inkSecondary : c.inkPrimary,
-                          fontWeight:
-                              isPlaceholder ? FontWeight.w400 : FontWeight.w600,
-                        ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(
-              Icons.unfold_more_rounded,
-              size: 16,
-              color: c.inkSecondary,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _QuickTossRow extends StatelessWidget {
-  const _QuickTossRow({
-    required this.teamA,
-    required this.teamB,
-    required this.tossWinnerSide,
-    required this.onSelect,
-  });
-
-  final String teamA;
-  final String teamB;
-  final MatchSide? tossWinnerSide;
-  final ValueChanged<MatchSide> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.crease;
-    final summary = tossWinnerSide == null
-        ? 'Optional · Tap who won the toss'
-        : tossWinnerSide == MatchSide.a
-            ? '$teamA won & chose to bat'
-            : '$teamB won & chose to bowl';
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-      decoration: BoxDecoration(
-        color: c.surfaceKey,
-        borderRadius: BorderRadius.circular(CreaseRadius.control),
-        border: Border.all(
-          color: tossWinnerSide != null
-              ? c.pitchGreen.withValues(alpha: 0.45)
-              : c.hairline,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(
-                'Toss',
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: c.inkPrimary,
-                      fontWeight: FontWeight.w600,
-                    ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  summary,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: tossWinnerSide != null
-                            ? c.pitchGreen
-                            : c.inkSecondary,
-                        fontSize: 11.5,
-                        fontWeight: tossWinnerSide != null
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                      ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: _TossChoicePill(
-                  label: teamA,
-                  selected: tossWinnerSide == MatchSide.a,
-                  onTap: () => onSelect(MatchSide.a),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _TossChoicePill(
-                  label: teamB,
-                  selected: tossWinnerSide == MatchSide.b,
-                  onTap: () => onSelect(MatchSide.b),
-                ),
-              ),
-            ],
           ),
         ],
       ),
-    );
-  }
-}
-
-class _TossChoicePill extends StatelessWidget {
-  const _TossChoicePill({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.crease;
-    return CreasePressable(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(CreaseRadius.badge + 2),
-      child: Container(
-        height: 36,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        alignment: Alignment.center,
+      bottomNavigationBar: Container(
         decoration: BoxDecoration(
-          color: selected ? c.pitchGreen : c.surfaceSheet,
-          borderRadius: BorderRadius.circular(CreaseRadius.badge + 2),
-          border: Border.all(color: selected ? c.pitchGreen : c.hairline),
+          color: c.surfaceSheet,
+          border: Border(top: BorderSide(color: c.hairlineSubtle)),
         ),
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: selected ? c.onPitchGreen : c.inkPrimary,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(52),
               ),
+              onPressed: canStart ? _start : null,
+              child: Text(
+                !canStart
+                    ? 'Select both teams to continue'
+                    : (_isScheduleMode ? 'Schedule match' : 'Start scoring'),
+              ),
+            ),
+          ),
         ),
       ),
     );

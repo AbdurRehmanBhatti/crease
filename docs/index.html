@@ -301,6 +301,77 @@
       font-size: 12px;
       margin-top: 28px;
     }
+
+    .pre-match-center { text-align: center; padding: 24px 18px; }
+    .pre-match-teams {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      margin: 14px 0 20px;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+    }
+    .vs-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: var(--surface-key);
+      border: 1px solid var(--hairline);
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--ink-muted);
+    }
+    .countdown-row {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin: 12px 0 18px;
+    }
+    .cd-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+    .cd-val {
+      font-family: 'Barlow', sans-serif;
+      width: 60px;
+      height: 54px;
+      border-radius: 14px;
+      background: var(--ink);
+      color: var(--ground);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+      font-weight: 700;
+    }
+    .cd-lbl {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      color: var(--ink-muted);
+    }
+    .squad-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .squad-list {
+      list-style: none;
+      margin-top: 8px;
+      font-size: 13.5px;
+    }
+    .squad-list li {
+      padding: 5px 0;
+      border-bottom: 1px solid var(--hairline-subtle);
+    }
+    .squad-list li:last-child { border-bottom: none; }
   </style>
 </head>
 <body>
@@ -507,11 +578,138 @@
       return b.runs_off_bat === 0 ? '•' : String(b.runs_off_bat);
     }
 
+    let countdownTimer = null;
+
+    function stopCountdownTimer() {
+      if (countdownTimer) {
+        clearInterval(countdownTimer);
+        countdownTimer = null;
+      }
+    }
+
+    function formatScheduledDate(ms) {
+      try {
+        const d = new Date(Number(ms));
+        return d.toLocaleString(undefined, {
+          weekday: 'short',
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+          hour: 'numeric',
+          minute: '2-digit',
+        });
+      } catch (_) {
+        return '';
+      }
+    }
+
+    function renderPreMatch(m) {
+      const teamA = currentTeamsById[m.team_a_id] || m.team_a;
+      const teamB = currentTeamsById[m.team_b_id] || m.team_b;
+      const adHoc = m.ad_hoc_players || {};
+      const resolveName = (pid) => currentPlayersById[pid] || adHoc[pid] || '';
+      const squadA = (m.team_a_player_ids || []).map(resolveName).filter(Boolean);
+      const squadB = (m.team_b_player_ids || []).map(resolveName).filter(Boolean);
+      const shortCode = String(m.id || '').replace(/-/g, '').slice(0, 8);
+
+      const badge = document.getElementById('status-badge');
+      badge.style.display = 'inline-flex';
+      const dot = badge.querySelector('.live-dot');
+      if (dot) dot.style.display = 'none';
+      document.getElementById('status-text').textContent = 'UPCOMING';
+
+      const venueHtml = m.venue ? `<div class="muted" style="margin-top:4px;">Venue: ${esc(m.venue)}</div>` : '';
+      const squadsHtml = (squadA.length || squadB.length) ? `
+        <div class="section-title">Squads</div>
+        <div class="squad-grid">
+          <section class="glass" style="padding:14px;">
+            <div style="font-weight:700;font-size:14px;">${esc(teamA)}</div>
+            <ul class="squad-list">
+              ${squadA.length ? squadA.map(n => `<li>${esc(n)}</li>`).join('') : '<li class="muted">Squad TBA</li>'}
+            </ul>
+          </section>
+          <section class="glass" style="padding:14px;">
+            <div style="font-weight:700;font-size:14px;">${esc(teamB)}</div>
+            <ul class="squad-list">
+              ${squadB.length ? squadB.map(n => `<li>${esc(n)}</li>`).join('') : '<li class="muted">Squad TBA</li>'}
+            </ul>
+          </section>
+        </div>
+      ` : '';
+
+      document.getElementById('app').innerHTML = `
+        <section class="glass pre-match-center">
+          <div class="muted"># ${esc(shortCode)} <span class="format-pill">${esc(m.format_label)}</span></div>
+          <div class="pre-match-teams">
+            <span>${esc(teamA)}</span>
+            <span class="vs-pill">VS</span>
+            <span>${esc(teamB)}</span>
+          </div>
+          <div id="cd-heading" class="muted" style="font-weight:600;">Match begins in</div>
+          <div id="cd-container" class="countdown-row">
+            <div class="cd-box"><div id="cd-d" class="cd-val">00</div><span class="cd-lbl">DAYS</span></div>
+            <div class="cd-box"><div id="cd-h" class="cd-val">00</div><span class="cd-lbl">HRS</span></div>
+            <div class="cd-box"><div id="cd-m" class="cd-val">00</div><span class="cd-lbl">MIN</span></div>
+            <div class="cd-box"><div id="cd-s" class="cd-val">00</div><span class="cd-lbl">SEC</span></div>
+          </div>
+          <div style="font-weight:700;font-size:15px;">${esc(formatScheduledDate(m.scheduled_at))}</div>
+          ${venueHtml}
+          <div class="muted" style="margin-top:12px;font-size:12px;">This page switches to the live scorecard automatically when play begins.</div>
+        </section>
+        ${squadsHtml}
+      `;
+
+      const updateTick = () => {
+        const diff = Number(m.scheduled_at) - Date.now();
+        const headingEl = document.getElementById('cd-heading');
+        const boxEl = document.getElementById('cd-container');
+        if (!headingEl || !boxEl) {
+          stopCountdownTimer();
+          return;
+        }
+        if (diff <= 0) {
+          headingEl.textContent = 'Kickoff time reached · Waiting for toss & first ball';
+          headingEl.className = 'green';
+          boxEl.style.display = 'none';
+          stopCountdownTimer();
+          return;
+        }
+        const totalSec = Math.floor(diff / 1000);
+        const d = Math.floor(totalSec / 86400);
+        const h = Math.floor((totalSec % 86400) / 3600);
+        const min = Math.floor((totalSec % 3600) / 60);
+        const sec = totalSec % 60;
+        const pad = (v) => String(v).padStart(2, '0');
+        document.getElementById('cd-d').textContent = pad(d);
+        document.getElementById('cd-h').textContent = pad(h);
+        document.getElementById('cd-m').textContent = pad(min);
+        document.getElementById('cd-s').textContent = pad(sec);
+      };
+
+      stopCountdownTimer();
+      updateTick();
+      countdownTimer = setInterval(updateTick, 1000);
+    }
+
     function renderMatch() {
       const m = currentMatch;
       if (!m) return;
       document.title = `${m.team_a} v ${m.team_b} · Crease Live`;
-      document.getElementById('status-badge').style.display = 'inline-flex';
+
+      const activeBalls = currentEvents.filter(e => !e.voided);
+      const isAbandoned = Array.isArray(m.declared_innings) && m.declared_innings.includes(-1);
+      const isScheduled = Boolean(m.scheduled_at) && !m.started_at && activeBalls.length === 0 && !isAbandoned;
+      if (isScheduled) {
+        renderPreMatch(m);
+        return;
+      }
+
+      stopCountdownTimer();
+      const badge = document.getElementById('status-badge');
+      badge.style.display = 'inline-flex';
+      const dot = badge.querySelector('.live-dot');
+      if (dot) dot.style.display = '';
+      document.getElementById('status-text').textContent = 'LIVE';
 
       const maxInn = m.is_test_match ? 4 : 2;
       const inningsList = [];

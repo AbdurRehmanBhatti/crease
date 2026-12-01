@@ -9,8 +9,12 @@ import '../../domain/stats_engine.dart';
 import '../../theme/crease_theme.dart';
 import '../../widgets/crease_ui.dart';
 import '../../widgets/glass_surface.dart';
+import '../auth/auth_sheet.dart';
 import '../profile/player_profile_screen.dart';
+import '../scoring/scoring_screen.dart';
+import 'match_schedule_poster.dart';
 import 'match_summary_poster.dart';
+import 'pre_match_view.dart';
 
 /// 4-tab Daylight Glass Match Center: Overview · Scorecard · Charts · Overs.
 /// Works seamlessly for both local matches and shared remote matches (with live updates).
@@ -29,6 +33,13 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
   List<BallEvent> _remoteEvents = [];
   Map<String, String> _remotePlayerNames = const {};
   Map<String, String> _remoteTeamNames = const {};
+  Map<String, String> _remoteTeamLogos = const {};
+  Map<String, ({String role, String? designation})> _remotePlayerMeta =
+      const {};
+  String? _tournamentName;
+  HeadToHeadSummary? _headToHead;
+  bool _isTeamAOwned = false;
+  bool _isTeamBOwned = false;
   bool _loading = true;
   bool _isRemoteLive = false;
   int _selectedInnings = 1;
@@ -52,6 +63,36 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
     super.dispose();
   }
 
+  Future<void> _loadPreMatchExtras(MatchConfig cfg) async {
+    final store = LocalEventStore.instance;
+    String? tName;
+    if (cfg.tournamentId != null && cfg.tournamentId!.isNotEmpty) {
+      final t = await store.getTournament(cfg.tournamentId!);
+      tName = t?.name;
+    }
+    final allLocal = await store.listMatches();
+    final derivedAll = <DerivedMatchState>[];
+    for (final m in allLocal) {
+      if (m.id == cfg.id || m.isDemo || m.isScheduled) continue;
+      final evs = await store.getBallEvents(m.id);
+      derivedAll.add(store.deriveMatch(m, evs));
+    }
+    final h2h = MatchInsights.headToHead(cfg, derivedAll);
+    final teamAOwned = cfg.teamAId != null &&
+        cfg.teamAId!.isNotEmpty &&
+        (await store.getTeam(cfg.teamAId!))?.isOwner == true;
+    final teamBOwned = cfg.teamBId != null &&
+        cfg.teamBId!.isNotEmpty &&
+        (await store.getTeam(cfg.teamBId!))?.isOwner == true;
+    if (!mounted) return;
+    setState(() {
+      _tournamentName = tName;
+      _headToHead = h2h;
+      _isTeamAOwned = teamAOwned;
+      _isTeamBOwned = teamBOwned;
+    });
+  }
+
   Future<void> _load() async {
     final store = LocalEventStore.instance;
     final localConfig = await store.getMatch(widget.matchId);
@@ -68,6 +109,9 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
         }
         _loading = false;
       });
+      if (derived.status == MatchStatus.scheduled) {
+        _loadPreMatchExtras(localConfig);
+      }
       return;
     }
 
@@ -85,6 +129,8 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
     _remoteEvents = List<BallEvent>.from(remote.events);
     _remotePlayerNames = remote.playerNamesById;
     _remoteTeamNames = remote.teamNamesById;
+    _remoteTeamLogos = remote.teamLogosById;
+    _remotePlayerMeta = remote.playerMetaById;
     final derived = CricketEngine.derive(
       remote.config,
       _remoteEvents,
@@ -99,6 +145,9 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
       }
       _loading = false;
     });
+    if (derived.status == MatchStatus.scheduled) {
+      _loadPreMatchExtras(remote.config);
+    }
     _subscribeRemoteUpdates();
   }
 
@@ -228,6 +277,8 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
     _remoteEvents = List<BallEvent>.from(remote.events);
     _remotePlayerNames = remote.playerNamesById;
     _remoteTeamNames = remote.teamNamesById;
+    _remoteTeamLogos = remote.teamLogosById;
+    _remotePlayerMeta = remote.playerMetaById;
     final derived = CricketEngine.derive(
       remote.config,
       _remoteEvents,
@@ -244,6 +295,205 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
 
   Future<void> _shareFullScorecard(DerivedMatchState state) async {
     await MatchSummaryPoster.shareMatch(state);
+  }
+
+  Future<void> _shareMatchSchedule(DerivedMatchState state) async {
+    final cfg = state.config;
+    final logos = _isRemoteLive
+        ? _remoteTeamLogos
+        : LocalEventStore.instance.directory.teamLogosById;
+    await MatchSchedulePoster.shareSchedule(
+      cfg,
+      teamALogoUrl: cfg.teamAId != null ? logos[cfg.teamAId!] : null,
+      teamBLogoUrl: cfg.teamBId != null ? logos[cfg.teamBId!] : null,
+      tournamentName: _tournamentName,
+    );
+  }
+
+  Future<void> _startScheduledMatch(DerivedMatchState state) async {
+    final logos = LocalEventStore.instance.directory.teamLogosById;
+    final picked = await showStartScheduledMatchSheet(
+      context,
+      config: state.config,
+      teamLogosById: logos,
+    );
+    if (picked == null || !mounted) return;
+    final started = await LocalEventStore.instance.startScheduledMatch(
+      state.config.id,
+      battingFirstSide: picked.battingFirstSide,
+      tossWinnerSide: picked.tossWinnerSide,
+      tossDecision: picked.tossDecision,
+    );
+    if (started == null || !mounted) return;
+    await Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => ScoringScreen(matchId: started.id)),
+    );
+  }
+
+  Future<void> _editMatchSchedule(DerivedMatchState state) async {
+    final cfg = state.config;
+    final picked = await showEditMatchScheduleSheet(
+      context,
+      initialDateTime: cfg.scheduledAt,
+      initialVenue: cfg.venue,
+      title: 'Reschedule match',
+      confirmLabel: 'Update schedule',
+    );
+    if (picked == null || !mounted) return;
+    await LocalEventStore.instance.updateMatchSchedule(
+      cfg.id,
+      scheduledAt: picked.scheduledAt,
+      venue: picked.venue,
+      clearVenue: picked.venue == null,
+    );
+    if (!mounted) return;
+    await _load();
+  }
+
+  Future<void> _addPlayerToScheduledSide(
+    DerivedMatchState state,
+    MatchSide side,
+  ) async {
+    final cfg = state.config;
+    final isOwned = side == MatchSide.a ? _isTeamAOwned : _isTeamBOwned;
+    final teamId = cfg.teamIdForSide(side);
+    final isOpponentClub = teamId != null && teamId.isNotEmpty && !isOwned;
+    final teamName = cfg.teamNameForSide(side);
+    final ctrl = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          isOpponentClub ? 'Add match-only player' : 'Add to $teamName',
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (isOpponentClub) ...[
+              Text(
+                'Applies to this match only — won\'t edit $teamName\'s club squad.',
+                style: Theme.of(ctx).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+            ],
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                labelText: 'Player name',
+                hintText: 'e.g. Ali Raza',
+              ),
+              onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+    Future<void>.delayed(const Duration(milliseconds: 500), ctrl.dispose);
+    if (name == null || name.isEmpty || !mounted) return;
+    await LocalEventStore.instance.addPlayerToMatchSide(
+      cfg.id,
+      side: side,
+      playerName: name,
+      addToOwnedSquad: isOwned,
+    );
+    if (LocalEventStore.instance.isSignedInAccount && !cfg.isDemo) {
+      try {
+        await LocalEventStore.instance.ensureMatchSyncedToSupabase(cfg.id);
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    await _load();
+  }
+
+  Future<void> _removePlayerFromScheduledSide(
+    DerivedMatchState state,
+    MatchSide side,
+    String playerId,
+  ) async {
+    final cfg = state.config;
+    await LocalEventStore.instance.removePlayerFromMatchSide(
+      cfg.id,
+      side: side,
+      playerId: playerId,
+    );
+    if (LocalEventStore.instance.isSignedInAccount && !cfg.isDemo) {
+      try {
+        await LocalEventStore.instance.ensureMatchSyncedToSupabase(cfg.id);
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    await _load();
+  }
+
+  Future<void> _toggleScheduledVisibility(DerivedMatchState state) async {
+    final cfg = state.config;
+    final next = cfg.isPublicLive
+        ? BroadcastVisibility.unlisted
+        : BroadcastVisibility.public;
+    if (next.isPublic) {
+      final ok = await requireSignedInAccount(
+        context,
+        title: 'Sign in to show on Live tab',
+        subtitle:
+            'Publishing an upcoming fixture to the public Live tab requires a Crease account.',
+      );
+      if (!ok || !mounted) return;
+    }
+    await LocalEventStore.instance.setMatchVisibility(cfg.id, next);
+    if (!mounted) return;
+    await _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          next.isPublic
+              ? 'Fixture is now visible under Live · Upcoming'
+              : 'Fixture set to unlisted (link only)',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmDeleteScheduledMatch(DerivedMatchState state) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cancel scheduled match?'),
+        content: Text(
+          'This removes ${state.config.title} from your upcoming matches.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: ctx.crease.wicketRed,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Cancel match'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await LocalEventStore.instance.deleteMatch(state.config.id);
+    if (!mounted) return;
+    Navigator.of(context).pop();
   }
 
   @override
@@ -282,6 +532,37 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
             ),
           ),
         ),
+      );
+    }
+
+    if (state.status == MatchStatus.scheduled) {
+      final logos = _isRemoteLive
+          ? _remoteTeamLogos
+          : LocalEventStore.instance.directory.teamLogosById;
+      return PreMatchCentreView(
+        state: state,
+        isLocalOwner: !_isRemoteLive,
+        isTeamAOwned: _isTeamAOwned,
+        isTeamBOwned: _isTeamBOwned,
+        teamLogosById: logos,
+        playerMetaById: _remotePlayerMeta,
+        tournamentName: _tournamentName,
+        headToHead: _headToHead,
+        onShareSchedule: () => _shareMatchSchedule(state),
+        onStartMatch:
+            !_isRemoteLive ? () => _startScheduledMatch(state) : null,
+        onEditSchedule:
+            !_isRemoteLive ? () => _editMatchSchedule(state) : null,
+        onAddPlayerToSide: !_isRemoteLive
+            ? (side) => _addPlayerToScheduledSide(state, side)
+            : null,
+        onRemovePlayerFromSide: !_isRemoteLive
+            ? (side, pid) => _removePlayerFromScheduledSide(state, side, pid)
+            : null,
+        onToggleVisibility:
+            !_isRemoteLive ? () => _toggleScheduledVisibility(state) : null,
+        onDeleteMatch:
+            !_isRemoteLive ? () => _confirmDeleteScheduledMatch(state) : null,
       );
     }
 

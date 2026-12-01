@@ -112,7 +112,7 @@ class LocalEventStore {
     final fullPath = p.join(dbPath, 'crease_events.db');
     _db = await openDatabase(
       fullPath,
-      version: 19,
+      version: 20,
       onCreate: (db, version) async => _createV15Schema(db),
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 15) {
@@ -154,6 +154,10 @@ class LocalEventStore {
           if (oldVersion < 19) {
             await db.execute('ALTER TABLE matches ADD COLUMN toss_winner_side TEXT');
             await db.execute('ALTER TABLE matches ADD COLUMN toss_decision TEXT');
+          }
+          if (oldVersion < 20) {
+            await db.execute('ALTER TABLE matches ADD COLUMN scheduled_at INTEGER');
+            await db.execute('ALTER TABLE matches ADD COLUMN started_at INTEGER');
           }
         }
       },
@@ -276,6 +280,8 @@ class LocalEventStore {
         first_innings_target_override INTEGER,
         visibility TEXT NOT NULL DEFAULT 'unlisted',
         venue TEXT,
+        scheduled_at INTEGER,
+        started_at INTEGER,
         is_demo INTEGER NOT NULL DEFAULT 0,
         synced INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL

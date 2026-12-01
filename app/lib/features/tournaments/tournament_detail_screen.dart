@@ -9,6 +9,8 @@ import '../../domain/stats_engine.dart';
 import '../../domain/tournament_engine.dart';
 import '../../theme/crease_theme.dart';
 import '../../widgets/crease_ui.dart';
+import '../scorecard/match_schedule_poster.dart';
+import '../scorecard/pre_match_view.dart';
 import '../scorecard/scorecard_screen.dart';
 import '../scoring/scoring_screen.dart';
 import 'sheets/tournament_sheets.dart';
@@ -191,6 +193,8 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
     int? fixtureIndex,
     MatchSide? tossWinnerSide,
     TossDecision? tossDecision,
+    DateTime? scheduledAt,
+    String? venue,
   }) async {
     final entryA = tournament.entryForName(battingFirst);
     final entryB = tournament.entryForName(bowlingFirst);
@@ -202,6 +206,10 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
         ? dir.activePlayersForTeam(entryB.teamId!).map((p) => p.id).toList()
         : const <String>[];
 
+    final resolvedVenue = (venue != null && venue.trim().isNotEmpty)
+        ? venue.trim()
+        : tournament.location;
+
     final matchConfig = MatchConfig(
       id: _uuid.v4(),
       teamA: battingFirst,
@@ -209,8 +217,8 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
       teamAId: entryA?.teamId,
       teamBId: entryB?.teamId,
       battingFirstSide: MatchSide.a,
-      tossWinnerSide: tossWinnerSide,
-      tossDecision: tossDecision,
+      tossWinnerSide: scheduledAt != null ? null : tossWinnerSide,
+      tossDecision: scheduledAt != null ? null : tossDecision,
       oversLimit: tournament.oversLimit,
       playersPerSide: tournament.playersPerSide,
       lastManStands: tournament.lastManStands,
@@ -223,25 +231,40 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
       fixtureIndex: fixtureIndex,
       isTestMatch: tournament.oversLimit == 0,
       visibility: tournament.visibility,
-      venue: tournament.location,
+      venue: resolvedVenue,
+      scheduledAt: scheduledAt,
       createdAt: DateTime.now(),
     );
 
     await LocalEventStore.instance.saveMatch(matchConfig);
+    if (scheduledAt != null && LocalEventStore.instance.isSignedInAccount) {
+      try {
+        await LocalEventStore.instance
+            .ensureMatchSyncedToSupabase(matchConfig.id);
+      } catch (_) {}
+    }
     if (!mounted) return;
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => ScoringScreen(matchId: matchConfig.id)),
+      MaterialPageRoute(
+        builder: (_) => scheduledAt != null
+            ? ScorecardScreen(matchId: matchConfig.id)
+            : ScoringScreen(matchId: matchConfig.id),
+      ),
     );
     _load();
   }
 
-  Future<void> _openStartFixtureSheet(ScheduledFixture fixture) async {
+  Future<void> _openStartFixtureSheet(
+    ScheduledFixture fixture, {
+    bool initialScheduleMode = false,
+  }) async {
     final t = _tournament;
     if (t == null || fixture.teamA == null || fixture.teamB == null) return;
     final picked = await showStartFixtureSheet(
       context,
       tournament: t,
       fixture: fixture,
+      initialScheduleMode: initialScheduleMode,
     );
     if (picked == null) return;
     final battingFirst = picked.battingFirst;
@@ -258,6 +281,8 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
       fixtureIndex: fixture.fixtureIndex,
       tossWinnerSide: tossWinnerSide,
       tossDecision: picked.tossDecision,
+      scheduledAt: picked.scheduledAt,
+      venue: picked.venue,
     );
   }
 
@@ -274,17 +299,84 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
       battingFirst: picked.teamA,
       bowlingFirst: picked.teamB,
       stage: picked.stage,
+      scheduledAt: picked.scheduledAt,
+      venue: picked.venue,
     );
   }
 
-  Future<void> _openExistingMatch(String matchId) async {
+  Future<void> _openExistingMatch(
+    String matchId, {
+    MatchStatus? status,
+  }) async {
+    final openScorecard = _readOnly ||
+        status == MatchStatus.scheduled ||
+        status == MatchStatus.completed;
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => _readOnly
+        builder: (_) => openScorecard
             ? ScorecardScreen(matchId: matchId)
             : ScoringScreen(matchId: matchId),
       ),
     );
+    _load();
+  }
+
+  Future<void> _shareFixtureSchedule(DerivedMatchState match) async {
+    await MatchSchedulePoster.shareSchedule(
+      match.config,
+      tournamentName: _tournament?.name,
+    );
+  }
+
+  Future<void> _rescheduleFixtureMatch(DerivedMatchState match) async {
+    final cfg = match.config;
+    final picked = await showEditMatchScheduleSheet(
+      context,
+      initialDateTime: cfg.scheduledAt,
+      initialVenue: cfg.venue ?? _tournament?.location,
+      title: 'Reschedule fixture',
+      confirmLabel: 'Update schedule',
+    );
+    if (picked == null || !mounted) return;
+    await LocalEventStore.instance.updateMatchSchedule(
+      cfg.id,
+      scheduledAt: picked.scheduledAt,
+      venue: picked.venue,
+      clearVenue: picked.venue == null,
+    );
+    if (!mounted) return;
+    _load();
+  }
+
+  Future<void> _confirmCancelScheduledMatch(
+    DerivedMatchState match,
+    String label,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Remove schedule for $label?'),
+        content: const Text(
+          'This removes the scheduled kickoff time and returns the fixture to unscheduled.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: ctx.crease.wicketRed,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await LocalEventStore.instance.deleteMatch(match.config.id);
+    if (!mounted) return;
     _load();
   }
 
@@ -755,7 +847,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
 
   void _handleTapFixture(ScheduledFixture f) {
     if (f.match != null) {
-      _openExistingMatch(f.match!.config.id);
+      _openExistingMatch(f.match!.config.id, status: f.match!.status);
     } else if (!_readOnly && f.isReadyToStart) {
       _openStartFixtureSheet(f);
     }
@@ -1017,9 +1109,19 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                         tournamentMvp: isPureKnockout ? tournamentMvp : null,
                         onAddTeams: _openAddTeamSheet,
                         onTapFixture: _handleTapFixture,
-                        onTapExtraMatch: (m) => _openExistingMatch(m.config.id),
+                        onTapExtraMatch: (m) => _openExistingMatch(
+                          m.config.id,
+                          status: m.status,
+                        ),
                         onDiscardLiveMatch: _confirmDiscardUnstartedMatch,
                         onUnlockKnockoutsEarly: _confirmUnlockKnockoutsEarly,
+                        onScheduleFixture: (f) => _openStartFixtureSheet(
+                          f,
+                          initialScheduleMode: true,
+                        ),
+                        onShareSchedule: _shareFixtureSchedule,
+                        onRescheduleMatch: _rescheduleFixtureMatch,
+                        onCancelSchedule: _confirmCancelScheduledMatch,
                         readOnly: _readOnly,
                       ),
                       TournamentTeamsTab(

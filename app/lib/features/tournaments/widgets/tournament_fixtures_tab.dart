@@ -28,6 +28,10 @@ class TournamentFixturesTab extends StatefulWidget {
     required this.onTapExtraMatch,
     required this.onDiscardLiveMatch,
     required this.onUnlockKnockoutsEarly,
+    this.onScheduleFixture,
+    this.onShareSchedule,
+    this.onRescheduleMatch,
+    this.onCancelSchedule,
     this.readOnly = false,
   });
 
@@ -39,6 +43,10 @@ class TournamentFixturesTab extends StatefulWidget {
   final ValueChanged<DerivedMatchState> onTapExtraMatch;
   final void Function(DerivedMatchState match, String label) onDiscardLiveMatch;
   final VoidCallback onUnlockKnockoutsEarly;
+  final ValueChanged<ScheduledFixture>? onScheduleFixture;
+  final ValueChanged<DerivedMatchState>? onShareSchedule;
+  final ValueChanged<DerivedMatchState>? onRescheduleMatch;
+  final void Function(DerivedMatchState match, String label)? onCancelSchedule;
   final bool readOnly;
 
   @override
@@ -217,7 +225,8 @@ class _TournamentFixturesTabState extends State<TournamentFixturesTab> {
               overview.champion != null ? index - 1 : index];
           final inn = m.activeInnings;
           final stage = MatchStage.fromName(m.config.tournamentStage);
-          final canDiscard = isUnstartedLiveMatch(m);
+          final isScheduled = m.status == MatchStatus.scheduled;
+          final canDiscard = !widget.readOnly && isUnstartedLiveMatch(m);
           return CreasePressable(
             onTap: () => widget.onTapExtraMatch(m),
             child: GlassSurface(
@@ -230,6 +239,13 @@ class _TournamentFixturesTabState extends State<TournamentFixturesTab> {
                       if (m.status == MatchStatus.live) ...[
                         const CreaseLiveDot(size: 7),
                         const SizedBox(width: 8),
+                      ] else if (isScheduled) ...[
+                        Icon(
+                          Icons.event_rounded,
+                          size: 15,
+                          color: c.pitchGreen,
+                        ),
+                        const SizedBox(width: 6),
                       ],
                       Expanded(
                         child: Text(
@@ -262,7 +278,7 @@ class _TournamentFixturesTabState extends State<TournamentFixturesTab> {
                                   ),
                         ),
                       ),
-                      if (canDiscard) ...[
+                      if (canDiscard || (isScheduled && !widget.readOnly)) ...[
                         const SizedBox(width: 4),
                         CreaseMenuButton<String>(
                           compact: true,
@@ -271,30 +287,70 @@ class _TournamentFixturesTabState extends State<TournamentFixturesTab> {
                           tooltip: 'Match options',
                           sheetTitle: m.config.title,
                           onSelected: (v) {
+                            if (v == 'share') widget.onShareSchedule?.call(m);
+                            if (v == 'reschedule') {
+                              widget.onRescheduleMatch?.call(m);
+                            }
+                            if (v == 'cancel') {
+                              widget.onCancelSchedule?.call(m, m.config.title);
+                            }
                             if (v == 'discard') {
                               widget.onDiscardLiveMatch(m, m.config.title);
                             }
                           },
-                          items: const [
-                            CreaseMenuItem(
-                              value: 'discard',
-                              label: 'Discard unstarted match',
-                              subtitle: 'Removes this 0/0 live match',
-                              icon: Icons.delete_outline_rounded,
-                              isDestructive: true,
-                            ),
+                          items: [
+                            if (isScheduled) ...[
+                              const CreaseMenuItem(
+                                value: 'share',
+                                label: 'Share schedule poster',
+                                subtitle: 'Send WhatsApp card & live link',
+                                icon: Icons.share_rounded,
+                              ),
+                              const CreaseMenuItem(
+                                value: 'reschedule',
+                                label: 'Edit date & venue',
+                                subtitle: 'Reschedule kickoff time or ground',
+                                icon: Icons.edit_calendar_rounded,
+                              ),
+                              const CreaseMenuItem(
+                                value: 'cancel',
+                                label: 'Cancel scheduled match',
+                                subtitle: 'Removes this upcoming match',
+                                icon: Icons.delete_outline_rounded,
+                                isDestructive: true,
+                              ),
+                            ] else
+                              const CreaseMenuItem(
+                                value: 'discard',
+                                label: 'Discard unstarted match',
+                                subtitle: 'Removes this 0/0 live match',
+                                icon: Icons.delete_outline_rounded,
+                                isDestructive: true,
+                              ),
                           ],
                         ),
                       ],
                     ],
                   ),
                   const SizedBox(height: 6),
-                  Text(
-                    '${inn.battingTeam} ${inn.scoreText} (${inn.oversText} ov)',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
+                  if (isScheduled && m.config.scheduledAt != null)
+                    Text(
+                      '${MatchConfig.formatScheduledCompact(m.config.scheduledAt!)}'
+                      '${(m.config.venue != null && m.config.venue!.trim().isNotEmpty) ? ' · ${m.config.venue!.trim()}' : ''}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: c.pitchGreen,
+                            fontWeight: FontWeight.w600,
+                          ),
+                    )
+                  else
+                    Text(
+                      '${inn.battingTeam} ${inn.scoreText} (${inn.oversText} ov)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
                   if (m.resultSummary != null) ...[
                     const SizedBox(height: 5),
                     Text(
@@ -365,6 +421,19 @@ class _TournamentFixturesTabState extends State<TournamentFixturesTab> {
               TournamentFixtureCard(
                 fixture: f,
                 onTap: () => widget.onTapFixture(f),
+                onScheduleFixture: !widget.readOnly && f.isReadyToStart
+                    ? () => widget.onScheduleFixture?.call(f)
+                    : null,
+                onShareSchedule: f.isScheduled && f.match != null
+                    ? () => widget.onShareSchedule?.call(f.match!)
+                    : null,
+                onReschedule: !widget.readOnly && f.isScheduled && f.match != null
+                    ? () => widget.onRescheduleMatch?.call(f.match!)
+                    : null,
+                onCancelSchedule:
+                    !widget.readOnly && f.isScheduled && f.match != null
+                        ? () => widget.onCancelSchedule?.call(f.match!, f.label)
+                        : null,
                 onDiscardLiveMatch:
                     !widget.readOnly && isUnstartedLiveMatch(f.match)
                         ? () => widget.onDiscardLiveMatch(f.match!, f.label)
@@ -677,6 +746,23 @@ class _TournamentFixturesTabState extends State<TournamentFixturesTab> {
                           TournamentFixtureCard(
                             fixture: f,
                             onTap: () => widget.onTapFixture(f),
+                            onScheduleFixture: !widget.readOnly && f.isReadyToStart
+                                ? () => widget.onScheduleFixture?.call(f)
+                                : null,
+                            onShareSchedule: f.isScheduled && f.match != null
+                                ? () => widget.onShareSchedule?.call(f.match!)
+                                : null,
+                            onReschedule: !widget.readOnly &&
+                                    f.isScheduled &&
+                                    f.match != null
+                                ? () => widget.onRescheduleMatch?.call(f.match!)
+                                : null,
+                            onCancelSchedule: !widget.readOnly &&
+                                    f.isScheduled &&
+                                    f.match != null
+                                ? () => widget.onCancelSchedule
+                                    ?.call(f.match!, f.label)
+                                : null,
                             onDiscardLiveMatch: !widget.readOnly &&
                                     isUnstartedLiveMatch(f.match)
                                 ? () => widget.onDiscardLiveMatch(

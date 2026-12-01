@@ -73,6 +73,7 @@ enum WicketType {
 }
 
 enum MatchStatus {
+  scheduled,
   live,
   inningsBreak,
   completed;
@@ -170,6 +171,8 @@ class MatchConfig {
     this.firstInningsTargetOverride,
     this.visibility = BroadcastVisibility.unlisted,
     this.venue,
+    this.scheduledAt,
+    this.startedAt,
     this.isDemo = false,
     required this.createdAt,
   });
@@ -209,10 +212,79 @@ class MatchConfig {
   final int? firstInningsTargetOverride;
   final BroadcastVisibility visibility;
   final String? venue;
+  final DateTime? scheduledAt;
+  final DateTime? startedAt;
   final bool isDemo;
   final DateTime createdAt;
 
   bool get isPublicLive => visibility.isPublic;
+
+  /// True when this match was scheduled for a future kickoff and play has not
+  /// yet been started by the organiser/scorer.
+  bool get isScheduled => scheduledAt != null && startedAt == null;
+
+  /// Compact 8-character identifier derived from the match UUID (e.g. `a1b2c3d4`).
+  String get shortCode {
+    final clean = id.replaceAll('-', '');
+    return clean.length >= 8 ? clean.substring(0, 8) : clean;
+  }
+
+  static const List<String> _weekdays = [
+    'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun',
+  ];
+  static const List<String> _months = [
+    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  ];
+
+  static String formatTime12h(DateTime dt) {
+    final local = dt.toLocal();
+    final hour12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final min = local.minute.toString().padLeft(2, '0');
+    final period = local.hour >= 12 ? 'PM' : 'AM';
+    return '$hour12:$min $period';
+  }
+
+  /// Full broadcast date & time, e.g. `Sun, 6 Dec 2026 · 7:00 AM`.
+  static String formatScheduledFull(DateTime dt) {
+    final local = dt.toLocal();
+    final wd = _weekdays[local.weekday - 1];
+    final mo = _months[local.month - 1];
+    return '$wd, ${local.day} $mo ${local.year} · ${formatTime12h(local)}';
+  }
+
+  /// Compact date & time for cards/pills, e.g. `6 Dec · 7:00 AM` or `Today · 7:00 AM`.
+  static String formatScheduledCompact(DateTime dt, {DateTime? now}) {
+    final local = dt.toLocal();
+    final ref = (now ?? DateTime.now()).toLocal();
+    final localDay = DateTime(local.year, local.month, local.day);
+    final refDay = DateTime(ref.year, ref.month, ref.day);
+    final dayDiff = localDay.difference(refDay).inDays;
+    final time = formatTime12h(local);
+    if (dayDiff == 0) return 'Today · $time';
+    if (dayDiff == 1) return 'Tomorrow · $time';
+    if (dayDiff == -1) return 'Yesterday · $time';
+    final mo = _months[local.month - 1];
+    return '${local.day} $mo · $time';
+  }
+
+  /// Short countdown label for chips, e.g. `In 5d 10h`, `In 3h 20m`, `Starts soon`.
+  static String formatCountdownChip(DateTime scheduledAt, {DateTime? now}) {
+    final diff = scheduledAt.difference(now ?? DateTime.now());
+    if (diff.isNegative) return 'Starts shortly';
+    if (diff.inDays >= 1) {
+      final remHours = diff.inHours % 24;
+      return remHours > 0 ? 'In ${diff.inDays}d ${remHours}h' : 'In ${diff.inDays}d';
+    }
+    if (diff.inHours >= 1) {
+      final remMins = diff.inMinutes % 60;
+      return remMins > 0 ? 'In ${diff.inHours}h ${remMins}m' : 'In ${diff.inHours}h';
+    }
+    if (diff.inMinutes >= 1) {
+      return 'In ${diff.inMinutes}m';
+    }
+    return 'Starting now';
+  }
 
   MatchSide get battingSecondSide =>
       battingFirstSide == MatchSide.a ? MatchSide.b : MatchSide.a;
@@ -353,6 +425,10 @@ class MatchConfig {
     BroadcastVisibility? visibility,
     String? venue,
     bool clearVenue = false,
+    DateTime? scheduledAt,
+    bool clearScheduledAt = false,
+    DateTime? startedAt,
+    bool clearStartedAt = false,
   }) =>
       MatchConfig(
         id: id,
@@ -391,6 +467,9 @@ class MatchConfig {
             : (firstInningsTargetOverride ?? this.firstInningsTargetOverride),
         visibility: visibility ?? this.visibility,
         venue: clearVenue ? null : (venue ?? this.venue),
+        scheduledAt:
+            clearScheduledAt ? null : (scheduledAt ?? this.scheduledAt),
+        startedAt: clearStartedAt ? null : (startedAt ?? this.startedAt),
         isDemo: isDemo,
         createdAt: createdAt,
       );
@@ -429,6 +508,8 @@ class MatchConfig {
         'venue': (venue != null && venue!.trim().isNotEmpty)
             ? venue!.trim()
             : null,
+        'scheduled_at': scheduledAt?.millisecondsSinceEpoch,
+        'started_at': startedAt?.millisecondsSinceEpoch,
         'is_demo': isDemo ? 1 : 0,
         'created_at': createdAt.millisecondsSinceEpoch,
       };
@@ -529,6 +610,16 @@ class MatchConfig {
             (map['first_innings_target_override'] as num?)?.toInt(),
         visibility: BroadcastVisibility.fromName(map['visibility'] as String?),
         venue: _cleanNullableId(map['venue']),
+        scheduledAt: map['scheduled_at'] != null
+            ? DateTime.fromMillisecondsSinceEpoch(
+                (map['scheduled_at']! as num).toInt(),
+              )
+            : null,
+        startedAt: map['started_at'] != null
+            ? DateTime.fromMillisecondsSinceEpoch(
+                (map['started_at']! as num).toInt(),
+              )
+            : null,
         isDemo: _decodeBool(map['is_demo']),
         createdAt: DateTime.fromMillisecondsSinceEpoch(
           (map['created_at']! as num).toInt(),

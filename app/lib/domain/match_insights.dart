@@ -198,4 +198,147 @@ class MatchInsights {
     }
     return pts;
   }
+
+  /// Derives Head-to-Head record between `target.teamA` and `target.teamB`
+  /// across completed non-demo matches in [allMatches].
+  /// Matches by immutable `teamId` first (safe for same-name derbies) and
+  /// falls back to case-insensitive name matching for ad-hoc teams.
+  static HeadToHeadSummary headToHead(
+    MatchConfig target,
+    List<DerivedMatchState> allMatches, {
+    int maxRecent = 5,
+  }) {
+    final targetAId = target.teamAId?.trim();
+    final targetBId = target.teamBId?.trim();
+    final targetALower = target.teamA.trim().toLowerCase();
+    final targetBLower = target.teamB.trim().toLowerCase();
+
+    bool sameSide(
+      String? candId,
+      String candName,
+      String? refId,
+      String refLower,
+    ) {
+      final cleanCandId = candId?.trim();
+      if (refId != null && refId.isNotEmpty) {
+        if (cleanCandId != null && cleanCandId.isNotEmpty) {
+          return cleanCandId == refId;
+        }
+        return false;
+      }
+      if (cleanCandId != null && cleanCandId.isNotEmpty) {
+        return false;
+      }
+      return candName.trim().toLowerCase() == refLower;
+    }
+
+    int teamAWins = 0;
+    int teamBWins = 0;
+    int tiesOrNoResult = 0;
+    final meetings = <HeadToHeadMeeting>[];
+
+    final candidates = allMatches
+        .where(
+          (m) =>
+              m.config.id != target.id &&
+              !m.config.isDemo &&
+              m.status == MatchStatus.completed,
+        )
+        .toList()
+      ..sort((a, b) => b.config.createdAt.compareTo(a.config.createdAt));
+
+    for (final m in candidates) {
+      final cfg = m.config;
+      // Direct orientation: cfg.A == target.A && cfg.B == target.B
+      final direct = sameSide(cfg.teamAId, cfg.teamA, targetAId, targetALower) &&
+          sameSide(cfg.teamBId, cfg.teamB, targetBId, targetBLower);
+      // Swapped orientation: cfg.A == target.B && cfg.B == target.A
+      final swapped = !direct &&
+          sameSide(cfg.teamAId, cfg.teamA, targetBId, targetBLower) &&
+          sameSide(cfg.teamBId, cfg.teamB, targetAId, targetALower);
+
+      if (!direct && !swapped) continue;
+
+      // For same-name derbies without team IDs, avoid ambiguous attribution
+      if (target.hasSameTeamNames &&
+          (targetAId == null ||
+              targetAId.isEmpty ||
+              targetBId == null ||
+              targetBId.isEmpty)) {
+        continue;
+      }
+
+      MatchSide? targetWinner;
+      if (m.winnerSide != null && !cfg.isAbandoned) {
+        if (direct) {
+          targetWinner = m.winnerSide;
+        } else {
+          targetWinner =
+              m.winnerSide == MatchSide.a ? MatchSide.b : MatchSide.a;
+        }
+      }
+
+      if (targetWinner == MatchSide.a) {
+        teamAWins += 1;
+      } else if (targetWinner == MatchSide.b) {
+        teamBWins += 1;
+      } else {
+        tiesOrNoResult += 1;
+      }
+
+      meetings.add(
+        HeadToHeadMeeting(
+          match: m,
+          winnerForTargetSide: targetWinner,
+        ),
+      );
+    }
+
+    return HeadToHeadSummary(
+      teamAName: target.teamA,
+      teamBName: target.teamB,
+      totalPlayed: meetings.length,
+      teamAWins: teamAWins,
+      teamBWins: teamBWins,
+      tiesOrNoResult: tiesOrNoResult,
+      recentMeetings: meetings.take(maxRecent).toList(growable: false),
+    );
+  }
+}
+
+@immutable
+class HeadToHeadMeeting {
+  const HeadToHeadMeeting({
+    required this.match,
+    this.winnerForTargetSide,
+  });
+
+  final DerivedMatchState match;
+
+  /// Winner mapped onto the target match's `MatchSide.a` / `MatchSide.b`,
+  /// or `null` for a tie / abandoned match.
+  final MatchSide? winnerForTargetSide;
+}
+
+@immutable
+class HeadToHeadSummary {
+  const HeadToHeadSummary({
+    required this.teamAName,
+    required this.teamBName,
+    required this.totalPlayed,
+    required this.teamAWins,
+    required this.teamBWins,
+    required this.tiesOrNoResult,
+    required this.recentMeetings,
+  });
+
+  final String teamAName;
+  final String teamBName;
+  final int totalPlayed;
+  final int teamAWins;
+  final int teamBWins;
+  final int tiesOrNoResult;
+  final List<HeadToHeadMeeting> recentMeetings;
+
+  bool get isEmpty => totalPlayed == 0;
 }

@@ -109,6 +109,7 @@ class StatsEngine {
     Map<String, String> playerUserIdsById = const {},
   }) {
     final filtered = matches.where((m) {
+      if (m.status == MatchStatus.scheduled) return false;
       if (excludeDemo && m.config.isDemo) return false;
       if (tournamentId != null && m.config.tournamentId != tournamentId) {
         return false;

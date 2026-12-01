@@ -7,28 +7,27 @@ import '../../domain/models.dart';
 import '../../domain/tournament_engine.dart';
 import '../../theme/crease_theme.dart';
 import '../../widgets/crease_ui.dart';
-import '../../widgets/glass_surface.dart';
 import '../../widgets/match_rules_section.dart';
 import '../live/widgets/live_broadcast_toggle.dart';
 
+/// Opens the full-screen New Tournament creator.
 Future<Tournament?> showCreateTournamentSheet(BuildContext context) {
-  return showModalBottomSheet<Tournament>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
-    builder: (ctx) => const _CreateTournamentSheet(),
+  return Navigator.of(context).push<Tournament>(
+    MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => const CreateTournamentScreen(),
+    ),
   );
 }
 
-class _CreateTournamentSheet extends StatefulWidget {
-  const _CreateTournamentSheet();
+class CreateTournamentScreen extends StatefulWidget {
+  const CreateTournamentScreen({super.key});
 
   @override
-  State<_CreateTournamentSheet> createState() => _CreateTournamentSheetState();
+  State<CreateTournamentScreen> createState() => _CreateTournamentScreenState();
 }
 
-class _CreateTournamentSheetState extends State<_CreateTournamentSheet> {
+class _CreateTournamentScreenState extends State<CreateTournamentScreen> {
   static const _uuid = Uuid();
   final _nameCtrl = TextEditingController();
   final _locationCtrl = TextEditingController();
@@ -196,380 +195,424 @@ class _CreateTournamentSheetState extends State<_CreateTournamentSheet> {
   Widget build(BuildContext context) {
     final c = context.crease;
     final canCreate = _nameCtrl.text.trim().isNotEmpty;
-    final maxHeight = MediaQuery.sizeOf(context).height * 0.88;
+
+    Widget formatChip({
+      required String label,
+      required bool selected,
+      required VoidCallback onTap,
+    }) {
+      return Builder(
+        builder: (chipCtx) => ChoiceChip(
+          label: Text(label),
+          selected: selected,
+          showCheckmark: false,
+          selectedColor: c.pitchGreen,
+          backgroundColor: c.surfaceGlass,
+          labelStyle: TextStyle(
+            color: selected ? c.onPitchGreen : c.inkPrimary,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          ),
+          side: BorderSide(color: selected ? c.pitchGreen : c.hairline),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(CreaseRadius.control),
+          ),
+          onSelected: (_) {
+            onTap();
+            Scrollable.ensureVisible(
+              chipCtx,
+              duration: MediaQuery.disableAnimationsOf(chipCtx)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              alignment: 0.5,
+            );
+          },
+        ),
+      );
+    }
 
     return PopScope(
       canPop: !_creating,
-      child: Padding(
-        padding:
-            EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: maxHeight),
-          child: GlassSurface(
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(CreaseRadius.sheet),
-            ),
-            fillColor: c.surfaceSheet,
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
-            child: SafeArea(
-              top: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AbsorbPointer(
-                    absorbing: _creating,
-                    child: const CreaseSheetHeader(
-                      title: 'New tournament',
-                      subtitle:
-                          'Set name, format, and overs — you can add teams next.',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Flexible(
-                    child: AbsorbPointer(
-                      absorbing: _creating,
-                      child: AnimatedOpacity(
-                        duration: MediaQuery.disableAnimationsOf(context)
-                            ? Duration.zero
-                            : const Duration(milliseconds: 160),
-                        opacity: _creating ? 0.55 : 1.0,
-                        child: SingleChildScrollView(
-                    padding: const EdgeInsets.only(top: 8, bottom: 8),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        TextField(
-                          controller: _nameCtrl,
-                          autofocus: true,
-                          textCapitalization: TextCapitalization.words,
-                          decoration: InputDecoration(
-                            labelText: 'Tournament name',
-                            hintText: 'e.g. Ramadan Night Cup 2026',
-                            errorText: _nameError,
+      child: Scaffold(
+        backgroundColor: c.ground,
+        appBar: AppBar(
+          leading: IconButton(
+            tooltip: 'Close',
+            icon: const Icon(Icons.close_rounded),
+            onPressed: _creating ? null : () => Navigator.of(context).pop(),
+          ),
+          title: const Text('New tournament'),
+          centerTitle: false,
+        ),
+        body: AbsorbPointer(
+          absorbing: _creating,
+          child: AnimatedOpacity(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 160),
+            opacity: _creating ? 0.55 : 1.0,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(0, 10, 0, 28),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TextField(
+                        controller: _nameCtrl,
+                        autofocus: true,
+                        textCapitalization: TextCapitalization.words,
+                        decoration: InputDecoration(
+                          filled: true,
+                          fillColor: c.surfaceGlass,
+                          labelText: 'Tournament name',
+                          hintText: 'e.g. Ramadan Night Cup 2026',
+                          errorText: _nameError,
+                        ),
+                        onChanged: (_) => setState(() => _nameError = null),
+                        onSubmitted: (_) {
+                          if (canCreate) _create();
+                        },
+                      ),
+                      const SizedBox(height: 18),
+                      Text(
+                        'Tournament format',
+                        style: Theme.of(context).textTheme.labelMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      CreaseSegmentedControl<TournamentStructure>(
+                        selected: _structure,
+                        onChanged: (v) => setState(() => _structure = v),
+                        items: const [
+                          (
+                            value: TournamentStructure.leagueKnockout,
+                            label: 'League + KO',
+                            icon: null,
                           ),
-                          onChanged: (_) => setState(() => _nameError = null),
-                          onSubmitted: (_) {
-                            if (canCreate) _create();
-                          },
-                        ),
-                const SizedBox(height: 16),
-                Text(
-                  'Tournament format',
-                  style: Theme.of(context).textTheme.labelMedium,
+                          (
+                            value: TournamentStructure.knockout,
+                            label: 'Knockout',
+                            icon: null,
+                          ),
+                          (
+                            value: TournamentStructure.open,
+                            label: 'Open',
+                            icon: null,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      Text(
+                        'Format / overs per match',
+                        style: Theme.of(context).textTheme.labelMedium,
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 8),
-                CreaseSegmentedControl<TournamentStructure>(
-                  selected: _structure,
-                  onChanged: (v) => setState(() => _structure = v),
-                  items: const [
-                    (
-                      value: TournamentStructure.leagueKnockout,
-                      label: 'League + KO',
-                      icon: null,
-                    ),
-                    (
-                      value: TournamentStructure.knockout,
-                      label: 'Knockout',
-                      icon: null,
-                    ),
-                    (
-                      value: TournamentStructure.open,
-                      label: 'Open',
-                      icon: null,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Format / overs per match',
-                  style: Theme.of(context).textTheme.labelMedium,
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final entry in const [
-                      (5, '5'),
-                      (6, '6'),
-                      (8, '8'),
-                      (10, 'T10'),
-                      (20, 'T20'),
-                      (50, 'ODI (50)'),
-                    ])
-                      ChoiceChip(
-                        label: Text(entry.$2),
-                        selected: !_isTestMatch &&
-                            !_isCustomOvers &&
-                            _overs == entry.$1,
-                        selectedColor: c.pitchGreen,
-                        labelStyle: TextStyle(
-                          color: (!_isTestMatch &&
-                                  !_isCustomOvers &&
-                                  _overs == entry.$1)
-                              ? Colors.white
-                              : c.inkPrimary,
-                          fontWeight: (!_isTestMatch &&
-                                  !_isCustomOvers &&
-                                  _overs == entry.$1)
-                              ? FontWeight.w600
-                              : FontWeight.w500,
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Row(
+                    children: [
+                      for (final entry in const [
+                        (5, '5'),
+                        (6, '6'),
+                        (8, '8'),
+                        (10, 'T10'),
+                        (20, 'T20'),
+                        (50, 'ODI (50)'),
+                      ]) ...[
+                        formatChip(
+                          label: entry.$2,
+                          selected: !_isTestMatch &&
+                              !_isCustomOvers &&
+                              _overs == entry.$1,
+                          onTap: () => setState(() {
+                            _isTestMatch = false;
+                            _isCustomOvers = false;
+                            _overs = entry.$1;
+                          }),
                         ),
-                        side: BorderSide(
-                          color: (!_isTestMatch &&
-                                  !_isCustomOvers &&
-                                  _overs == entry.$1)
-                              ? c.pitchGreen
-                              : c.hairline,
-                        ),
-                        onSelected: (_) => setState(() {
-                          _isTestMatch = false;
+                        const SizedBox(width: 8),
+                      ],
+                      formatChip(
+                        label: 'Test (4 inn)',
+                        selected: _isTestMatch,
+                        onTap: () => setState(() {
+                          _isTestMatch = true;
                           _isCustomOvers = false;
-                          _overs = entry.$1;
                         }),
                       ),
-                    ChoiceChip(
-                      label: const Text('Test (4 inn)'),
-                      selected: _isTestMatch,
-                      selectedColor: c.pitchGreen,
-                      labelStyle: TextStyle(
-                        color: _isTestMatch ? Colors.white : c.inkPrimary,
-                        fontWeight:
-                            _isTestMatch ? FontWeight.w600 : FontWeight.w500,
+                      const SizedBox(width: 8),
+                      formatChip(
+                        label: 'Custom',
+                        selected: !_isTestMatch && _isCustomOvers,
+                        onTap: () => setState(() {
+                          _isTestMatch = false;
+                          _isCustomOvers = true;
+                        }),
                       ),
-                      side: BorderSide(
-                        color: _isTestMatch ? c.pitchGreen : c.hairline,
-                      ),
-                      onSelected: (_) => setState(() {
-                        _isTestMatch = true;
-                        _isCustomOvers = false;
-                      }),
-                    ),
-                    ChoiceChip(
-                      label: const Text('Custom'),
-                      selected: !_isTestMatch && _isCustomOvers,
-                      selectedColor: c.pitchGreen,
-                      labelStyle: TextStyle(
-                        color: (!_isTestMatch && _isCustomOvers)
-                            ? Colors.white
-                            : c.inkPrimary,
-                        fontWeight: (!_isTestMatch && _isCustomOvers)
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                      ),
-                      side: BorderSide(
-                        color: (!_isTestMatch && _isCustomOvers)
-                            ? c.pitchGreen
-                            : c.hairline,
-                      ),
-                      onSelected: (_) => setState(() {
-                        _isTestMatch = false;
-                        _isCustomOvers = true;
-                      }),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-                if (!_isTestMatch && _isCustomOvers) ...[
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _customOversCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Custom overs per innings',
-                      hintText: 'e.g. 15, 25, 40',
-                    ),
-                  ),
-                ],
-                if (_structure == TournamentStructure.leagueKnockout) ...[
-                  const SizedBox(height: 16),
-                  Text(
-                    'League rounds',
-                    style: Theme.of(context).textTheme.labelMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (final entry in const [(1, '1×'), (2, '2×')])
-                        ChoiceChip(
-                          label: Text(entry.$2),
-                          selected: _roundsPerPair == entry.$1,
-                          selectedColor: c.pitchGreen,
-                          labelStyle: TextStyle(
-                            color: _roundsPerPair == entry.$1
-                                ? Colors.white
-                                : c.inkPrimary,
-                            fontWeight: _roundsPerPair == entry.$1
-                                ? FontWeight.w600
-                                : FontWeight.w500,
-                          ),
-                          side: BorderSide(
-                            color: _roundsPerPair == entry.$1
-                                ? c.pitchGreen
-                                : c.hairline,
-                          ),
-                          onSelected: (_) => setState(
-                            () => _roundsPerPair = entry.$1,
+                      if (!_isTestMatch && _isCustomOvers) ...[
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _customOversCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            filled: true,
+                            fillColor: c.surfaceGlass,
+                            labelText: 'Custom overs per innings',
+                            hintText: 'e.g. 15, 25, 40',
                           ),
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'Knockout stage',
-                    style: Theme.of(context).textTheme.labelMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      _koChip(context, value: 4, label: 'Top 4'),
-                      _koChip(context, value: 2, label: 'Final'),
-                      _koChip(context, value: 0, label: 'None'),
-                    ],
-                  ),
-                ],
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _locationCtrl,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Venue or city (optional)',
-                    hintText: 'e.g. Model Town Ground, Lahore',
-                    prefixIcon: Icon(Icons.location_on_outlined, size: 19),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _DatePill(
-                        label: 'Start date',
-                        value: _startDate != null
-                            ? Tournament.formatShortDate(_startDate!)
-                            : null,
-                        onTap: () => _pickDate(isStart: true),
-                        onClear: _startDate == null
-                            ? null
-                            : () => setState(() => _startDate = null),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _DatePill(
-                        label: 'End date',
-                        value: _endDate != null
-                            ? Tournament.formatShortDate(_endDate!)
-                            : null,
-                        onTap: () => _pickDate(isStart: false),
-                        onClear: _endDate == null
-                            ? null
-                            : () => setState(() => _endDate = null),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                MatchRulesSection(
-                  title: 'Tournament rules',
-                  playersPerSide: _playersPerSide,
-                  lastManStands: _lastManStands,
-                  maxOversPerBowler: _maxOversPerBowler,
-                  oversLimit: _isTestMatch ? 0 : _resolvedOvers,
-                  isTestMatch: _isTestMatch,
-                  onPlayersPerSideChanged: (v) =>
-                      setState(() => _playersPerSide = v),
-                  onLastManStandsChanged: (v) =>
-                      setState(() => _lastManStands = v),
-                  onMaxOversPerBowlerChanged: (v) =>
-                      setState(() => _maxOversPerBowler = v),
-                ),
-                const SizedBox(height: 12),
-                LiveBroadcastToggleTile(
-                  isPublic: _isPublicLive,
-                  isTournament: true,
-                  onChanged: (v) => setState(() => _isPublicLive = v),
-                ),
-                        const SizedBox(height: 8),
                       ],
-                    ),
-                  ),
-                      ),
-                    ),
-                  ),
-                Divider(height: 1, color: c.hairlineSubtle),
-                const SizedBox(height: 10),
-                if (_submitError != null) ...[
-                  Text(
-                    _submitError!,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: c.wicketRed,
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                Row(
-                  children: [
-                    Icon(
-                      Icons.calendar_today_outlined,
-                      size: 14,
-                      color: c.pitchGreen,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        _summaryText(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: c.inkSecondary,
-                              fontWeight: FontWeight.w500,
-                            ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _creating ? c.pitchGreen : null,
-                    foregroundColor: _creating ? c.onPitchGreen : null,
-                    disabledBackgroundColor:
-                        _creating ? c.pitchGreen : c.surfaceKey,
-                    disabledForegroundColor:
-                        _creating ? c.onPitchGreen : c.inkSecondary,
-                    minimumSize: const Size.fromHeight(48),
-                  ),
-                  onPressed: (canCreate && !_creating) ? _create : null,
-                  child: _creating
-                      ? Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          mainAxisSize: MainAxisSize.min,
+                      if (_structure == TournamentStructure.leagueKnockout) ...[
+                        const SizedBox(height: 18),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: c.onPitchGreen,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'League rounds',
+                                    style:
+                                        Theme.of(context).textTheme.labelMedium,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      for (final entry in const [
+                                        (1, '1×'),
+                                        (2, '2×'),
+                                      ])
+                                        ChoiceChip(
+                                          label: Text(entry.$2),
+                                          selected: _roundsPerPair == entry.$1,
+                                          showCheckmark: false,
+                                          selectedColor: c.pitchGreen,
+                                          backgroundColor: c.surfaceGlass,
+                                          labelStyle: TextStyle(
+                                            color: _roundsPerPair == entry.$1
+                                                ? c.onPitchGreen
+                                                : c.inkPrimary,
+                                            fontWeight:
+                                                _roundsPerPair == entry.$1
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w500,
+                                          ),
+                                          side: BorderSide(
+                                            color: _roundsPerPair == entry.$1
+                                                ? c.pitchGreen
+                                                : c.hairline,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              CreaseRadius.control,
+                                            ),
+                                          ),
+                                          onSelected: (_) => setState(
+                                            () => _roundsPerPair = entry.$1,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(width: 10),
-                            const Text('Creating tournament…'),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              flex: 2,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Knockout stage',
+                                    style:
+                                        Theme.of(context).textTheme.labelMedium,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      _koChip(context, value: 4, label: 'Top 4'),
+                                      _koChip(context, value: 2, label: 'Final'),
+                                      _koChip(context, value: 0, label: 'None'),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
                           ],
-                        )
-                      : const Text('Create tournament'),
+                        ),
+                      ],
+                      const SizedBox(height: 18),
+                      TextField(
+                        controller: _locationCtrl,
+                        textCapitalization: TextCapitalization.words,
+                        decoration: InputDecoration(
+                          filled: true,
+                          fillColor: c.surfaceGlass,
+                          labelText: 'Venue or city (optional)',
+                          hintText: 'e.g. Model Town Ground, Lahore',
+                          prefixIcon:
+                              const Icon(Icons.location_on_outlined, size: 19),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _DatePill(
+                              label: 'Start date',
+                              value: _startDate != null
+                                  ? Tournament.formatShortDate(_startDate!)
+                                  : null,
+                              onTap: () => _pickDate(isStart: true),
+                              onClear: _startDate == null
+                                  ? null
+                                  : () => setState(() => _startDate = null),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _DatePill(
+                              label: 'End date',
+                              value: _endDate != null
+                                  ? Tournament.formatShortDate(_endDate!)
+                                  : null,
+                              onTap: () => _pickDate(isStart: false),
+                              onClear: _endDate == null
+                                  ? null
+                                  : () => setState(() => _endDate = null),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      MatchRulesSection(
+                        title: 'Tournament rules',
+                        playersPerSide: _playersPerSide,
+                        lastManStands: _lastManStands,
+                        maxOversPerBowler: _maxOversPerBowler,
+                        oversLimit: _isTestMatch ? 0 : _resolvedOvers,
+                        isTestMatch: _isTestMatch,
+                        fillColor: c.surfaceGlass,
+                        onPlayersPerSideChanged: (v) =>
+                            setState(() => _playersPerSide = v),
+                        onLastManStandsChanged: (v) =>
+                            setState(() => _lastManStands = v),
+                        onMaxOversPerBowlerChanged: (v) =>
+                            setState(() => _maxOversPerBowler = v),
+                      ),
+                      const SizedBox(height: 12),
+                      LiveBroadcastToggleTile(
+                        isPublic: _isPublicLive,
+                        isTournament: true,
+                        fillColor: c.surfaceGlass,
+                        onChanged: (v) => setState(() => _isPublicLive = v),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
         ),
-      ),
+        bottomNavigationBar: Container(
+          decoration: BoxDecoration(
+            color: c.surfaceSheet,
+            border: Border(top: BorderSide(color: c.hairlineSubtle)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_submitError != null) ...[
+                    Text(
+                      _submitError!,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: c.wicketRed,
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.calendar_today_outlined,
+                        size: 14,
+                        color: c.pitchGreen,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          _summaryText(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: c.inkSecondary,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _creating ? c.pitchGreen : null,
+                      foregroundColor: _creating ? c.onPitchGreen : null,
+                      disabledBackgroundColor:
+                          _creating ? c.pitchGreen : c.surfaceKey,
+                      disabledForegroundColor:
+                          _creating ? c.onPitchGreen : c.inkSecondary,
+                      minimumSize: const Size.fromHeight(52),
+                    ),
+                    onPressed: (canCreate && !_creating) ? _create : null,
+                    child: _creating
+                        ? Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: c.onPitchGreen,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              const Text('Creating tournament…'),
+                            ],
+                          )
+                        : const Text('Create tournament'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -584,12 +627,17 @@ class _CreateTournamentSheetState extends State<_CreateTournamentSheet> {
     return ChoiceChip(
       label: Text(label),
       selected: selected,
+      showCheckmark: false,
       selectedColor: c.pitchGreen,
+      backgroundColor: c.surfaceGlass,
       labelStyle: TextStyle(
-        color: selected ? Colors.white : c.inkPrimary,
-        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+        color: selected ? c.onPitchGreen : c.inkPrimary,
+        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
       ),
       side: BorderSide(color: selected ? c.pitchGreen : c.hairline),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(CreaseRadius.control),
+      ),
       onSelected: (_) => setState(() => _knockoutQualifiers = value),
     );
   }
@@ -618,7 +666,7 @@ class _DatePill extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
         decoration: BoxDecoration(
-          color: c.surfaceKey,
+          color: c.surfaceGlass,
           borderRadius: BorderRadius.circular(CreaseRadius.control),
           border: Border.all(
             color: hasValue ? c.pitchGreen.withValues(alpha: 0.45) : c.hairline,

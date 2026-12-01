@@ -17,6 +17,7 @@ import '../auth/auth_sheet.dart';
 import '../live/live_tab_view.dart';
 import '../profile/profile_screen.dart';
 import '../quick_match/quick_match_sheet.dart';
+import '../scorecard/match_schedule_poster.dart';
 import '../scorecard/scorecard_screen.dart';
 import '../scoring/scorer_handover_sheets.dart';
 import '../scoring/scoring_screen.dart';
@@ -364,9 +365,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
     if (config == null) return;
     await LocalEventStore.instance.saveMatch(config);
+    if (config.isScheduled && LocalEventStore.instance.isSignedInAccount) {
+      try {
+        await LocalEventStore.instance.ensureMatchSyncedToSupabase(config.id);
+      } catch (_) {}
+    }
     if (!mounted) return;
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => ScoringScreen(matchId: config.id)),
+      MaterialPageRoute(
+        builder: (_) => config.isScheduled
+            ? ScorecardScreen(matchId: config.id)
+            : ScoringScreen(matchId: config.id),
+      ),
     );
     _refreshSingleMatch(config.id);
   }
@@ -606,8 +616,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
-    final liveMatches =
-        _matches.where((m) => m.status != MatchStatus.completed).toList();
+    final liveMatches = _matches
+        .where(
+          (m) =>
+              m.status == MatchStatus.live ||
+              m.status == MatchStatus.inningsBreak,
+        )
+        .toList();
+    final upcomingMatches = _matches
+        .where((m) => m.status == MatchStatus.scheduled)
+        .toList()
+      ..sort((a, b) {
+        final aAt = a.config.scheduledAt ?? a.config.createdAt;
+        final bAt = b.config.scheduledAt ?? b.config.createdAt;
+        return aAt.compareTo(bAt);
+      });
     final recentMatches =
         _matches.where((m) => m.status == MatchStatus.completed).toList();
 
@@ -741,6 +764,59 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       ),
                     ),
                   ],
+                  if (upcomingMatches.isNotEmpty) ...[
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 2, 12, 8),
+                        child: Row(
+                          children: [
+                            Text(
+                              'Upcoming',
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            const Spacer(),
+                            if (liveMatches.isEmpty)
+                              TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                                onPressed: _joinAsScorer,
+                                icon: const Icon(
+                                  Icons.swap_horiz_rounded,
+                                  size: 17,
+                                ),
+                                label: const Text('Join scorer'),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        20,
+                        0,
+                        20,
+                        recentMatches.isNotEmpty ? 18 : 96,
+                      ),
+                      sliver: SliverList.separated(
+                        itemCount: upcomingMatches.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) => _UpcomingMatchCard(
+                          match: upcomingMatches[index],
+                          onTap: () => _openScorecard(
+                            upcomingMatches[index].config.id,
+                          ),
+                          onShare: () => MatchSchedulePoster.shareSchedule(
+                            upcomingMatches[index].config,
+                          ),
+                          onToggleVisibility: () =>
+                              _toggleMatchVisibility(upcomingMatches[index]),
+                          onDelete: () =>
+                              _confirmDeleteMatch(upcomingMatches[index]),
+                        ),
+                      ),
+                    ),
+                  ],
                   if (recentMatches.isNotEmpty) ...[
                     SliverToBoxAdapter(
                       child: Padding(
@@ -752,7 +828,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               style: Theme.of(context).textTheme.titleSmall,
                             ),
                             const Spacer(),
-                            if (liveMatches.isEmpty)
+                            if (liveMatches.isEmpty && upcomingMatches.isEmpty)
                               TextButton.icon(
                                 style: TextButton.styleFrom(
                                   visualDensity: VisualDensity.compact,
@@ -1014,6 +1090,252 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       Icons.person_outline_rounded,
       size: 20,
       color: c.inkPrimary,
+    );
+  }
+}
+
+class _UpcomingMatchCard extends StatelessWidget {
+  const _UpcomingMatchCard({
+    required this.match,
+    required this.onTap,
+    required this.onShare,
+    this.onToggleVisibility,
+    required this.onDelete,
+  });
+
+  final DerivedMatchState match;
+  final VoidCallback onTap;
+  final VoidCallback onShare;
+  final VoidCallback? onToggleVisibility;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.crease;
+    final cfg = match.config;
+    final scheduledAt = cfg.scheduledAt;
+
+    return CreasePressable(
+      onTap: onTap,
+      onLongPress: onDelete,
+      child: GlassSurface(
+        borderColor: c.hairline,
+        padding: const EdgeInsets.fromLTRB(16, 4, 4, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.event_rounded, size: 14, color: c.pitchGreen),
+                const SizedBox(width: 6),
+                Text(
+                  scheduledAt != null
+                      ? MatchConfig.formatScheduledCompact(scheduledAt)
+                      : 'Scheduled',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: c.pitchGreen,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.pillMutedBg,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    cfg.formatLabel,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          fontSize: 10.5,
+                          color: c.inkPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+                if (cfg.isPublicLive) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.pitchGreenSoft,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      'Public',
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            fontSize: 10,
+                            color: c.pitchGreen,
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                  ),
+                ],
+                const Spacer(),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: 'Share schedule poster',
+                  icon: Icon(
+                    Icons.share_outlined,
+                    size: 18,
+                    color: c.inkSecondary,
+                  ),
+                  onPressed: onShare,
+                ),
+                CreaseMenuButton<String>(
+                  compact: true,
+                  icon: Icons.more_horiz_rounded,
+                  iconSize: 18,
+                  tooltip: 'Match options',
+                  sheetTitle: cfg.title,
+                  onSelected: (v) {
+                    if (v == 'open') onTap();
+                    if (v == 'share') onShare();
+                    if (v == 'visibility') onToggleVisibility?.call();
+                    if (v == 'delete') onDelete();
+                  },
+                  items: [
+                    const CreaseMenuItem(
+                      value: 'open',
+                      label: 'Open match centre',
+                      subtitle: 'Countdown, squads, start match',
+                      icon: Icons.sports_cricket_outlined,
+                    ),
+                    const CreaseMenuItem(
+                      value: 'share',
+                      label: 'Share schedule poster',
+                      subtitle: 'Send WhatsApp card & live link',
+                      icon: Icons.share_rounded,
+                    ),
+                    if (onToggleVisibility != null && !cfg.isDemo)
+                      CreaseMenuItem(
+                        value: 'visibility',
+                        label: cfg.isPublicLive
+                            ? 'Make unlisted (link only)'
+                            : 'Show on Live tab',
+                        subtitle: cfg.isPublicLive
+                            ? 'Listed under Live · Upcoming'
+                            : 'Let anyone discover this fixture',
+                        icon: cfg.isPublicLive
+                            ? Icons.visibility_off_outlined
+                            : Icons.public_rounded,
+                      ),
+                    const CreaseMenuItem(
+                      value: 'delete',
+                      label: 'Cancel scheduled match',
+                      subtitle: 'Removes this upcoming fixture',
+                      icon: Icons.delete_outline_rounded,
+                      isDestructive: true,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Row(
+                children: [
+                  CreaseTeamBadge(
+                    name: cfg.teamA,
+                    teamId: cfg.teamAId,
+                    size: 28,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      cfg.teamA,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Text(
+                      'vs',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: c.inkSecondary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      cfg.teamB,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  CreaseTeamBadge(
+                    name: cfg.teamB,
+                    teamId: cfg.teamBId,
+                    size: 28,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Row(
+                children: [
+                  if (scheduledAt != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.surfaceKey,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: c.hairlineSubtle),
+                      ),
+                      child: Text(
+                        MatchConfig.formatCountdownChip(scheduledAt),
+                        style: creaseNumeralStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: c.inkPrimary,
+                        ),
+                      ),
+                    ),
+                  if (cfg.venue != null && cfg.venue!.trim().isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Icon(
+                      Icons.location_on_outlined,
+                      size: 13.5,
+                      color: c.inkSecondary,
+                    ),
+                    const SizedBox(width: 3),
+                    Expanded(
+                      child: Text(
+                        cfg.venue!.trim(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

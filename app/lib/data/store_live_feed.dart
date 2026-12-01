@@ -61,7 +61,9 @@ extension LocalEventStoreLiveFeed on LocalEventStore {
     final statusStr = cfg.isAbandoned ? 'abandoned' : derived.status.name;
 
     String? statusLine;
-    if (derived.resultSummary != null) {
+    if (derived.status == MatchStatus.scheduled && cfg.scheduledAt != null) {
+      statusLine = 'Scheduled · ${MatchConfig.formatScheduledCompact(cfg.scheduledAt!)}';
+    } else if (derived.resultSummary != null) {
       statusLine = derived.resultSummary;
     } else if (derived.leadTrailText != null) {
       statusLine = derived.leadTrailText;
@@ -143,9 +145,10 @@ extension LocalEventStoreLiveFeed on LocalEventStore {
     await saveMatch(updated);
     if (isSignedInAccount && !updated.isDemo) {
       try {
-        await ensureMatchSyncedToSupabase(matchId);
-        await syncPendingToSupabase(matchId);
-        await syncMatchLiveSummary(matchId, config: updated);
+        await syncPendingToSupabase(matchId).timeout(
+          const Duration(seconds: 6),
+          onTimeout: () => 0,
+        );
       } catch (e) {
         if (kDebugMode) debugPrint('setMatchVisibility cloud sync skipped: $e');
       }

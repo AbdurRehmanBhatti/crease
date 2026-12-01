@@ -18,6 +18,7 @@ class MatchRulesSection extends StatefulWidget {
     required this.onLastManStandsChanged,
     required this.onMaxOversPerBowlerChanged,
     this.title = 'Match rules',
+    this.fillColor,
   });
 
   final int playersPerSide;
@@ -29,6 +30,7 @@ class MatchRulesSection extends StatefulWidget {
   final ValueChanged<bool> onLastManStandsChanged;
   final ValueChanged<int?> onMaxOversPerBowlerChanged;
   final String title;
+  final Color? fillColor;
 
   @override
   State<MatchRulesSection> createState() => _MatchRulesSectionState();
@@ -73,7 +75,7 @@ class _MatchRulesSectionState extends State<MatchRulesSection> {
 
     return Container(
       decoration: BoxDecoration(
-        color: c.surfaceKey,
+        color: widget.fillColor ?? c.surfaceKey,
         borderRadius: BorderRadius.circular(CreaseRadius.control),
         border: Border.all(
           color: customized

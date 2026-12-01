@@ -106,6 +106,105 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
     return (config: updated, playerId: resolvedId);
   }
 
+  /// Removes a player from a match's lineup (`teamAPlayerIds` / `teamBPlayerIds`)
+  /// without ever modifying or deleting any club's official `players` table.
+  Future<MatchConfig?> removePlayerFromMatchSide(
+    String matchId, {
+    required MatchSide side,
+    required String playerId,
+  }) async {
+    final existing = await getMatch(matchId);
+    if (existing == null) return null;
+    final nextA = side == MatchSide.a
+        ? existing.teamAPlayerIds.where((id) => id != playerId).toList()
+        : existing.teamAPlayerIds;
+    final nextB = side == MatchSide.b
+        ? existing.teamBPlayerIds.where((id) => id != playerId).toList()
+        : existing.teamBPlayerIds;
+    final stillReferenced = nextA.contains(playerId) || nextB.contains(playerId);
+    final nextAdHoc = (!stillReferenced && existing.adHocPlayers.containsKey(playerId))
+        ? (Map<String, String>.from(existing.adHocPlayers)..remove(playerId))
+        : existing.adHocPlayers;
+    final updated = existing.copyWith(
+      teamAPlayerIds: nextA,
+      teamBPlayerIds: nextB,
+      adHocPlayers: nextAdHoc,
+    );
+    await saveMatch(updated);
+    return updated;
+  }
+
+  /// Updates the scheduled kickoff date/time and optional venue of a match,
+  /// saving locally first and syncing best-effort to Supabase when signed in.
+  Future<MatchConfig?> updateMatchSchedule(
+    String matchId, {
+    required DateTime scheduledAt,
+    String? venue,
+    bool clearVenue = false,
+  }) async {
+    final existing = await getMatch(matchId);
+    if (existing == null) return null;
+    final cleanVenue = venue?.trim();
+    final updated = existing.copyWith(
+      scheduledAt: scheduledAt,
+      venue: (cleanVenue != null && cleanVenue.isNotEmpty) ? cleanVenue : null,
+      clearVenue: clearVenue || (venue != null && (cleanVenue == null || cleanVenue.isEmpty)),
+    );
+    await saveMatch(updated);
+    if (isSignedInAccount && !updated.isDemo) {
+      try {
+        await ensureMatchSyncedToSupabase(matchId);
+      } catch (e) {
+        if (kDebugMode) debugPrint('updateMatchSchedule cloud sync skipped: $e');
+      }
+    }
+    return updated;
+  }
+
+  /// Transitions a scheduled match (`scheduledAt != null && startedAt == null`)
+  /// into an active live match on the exact same `matchId`, recording toss,
+  /// batting order, optional opening players, and `startedAt = now`.
+  Future<MatchConfig?> startScheduledMatch(
+    String matchId, {
+    required MatchSide battingFirstSide,
+    MatchSide? tossWinnerSide,
+    TossDecision? tossDecision,
+    String? openingStriker1Id,
+    String? openingNonStriker1Id,
+    String? openingBowler1Id,
+    Map<String, String>? extraAdHocPlayers,
+    List<String>? teamAPlayerIds,
+    List<String>? teamBPlayerIds,
+  }) async {
+    final existing = await getMatch(matchId);
+    if (existing == null) return null;
+    final updated = existing.copyWith(
+      battingFirstSide: battingFirstSide,
+      tossWinnerSide: tossWinnerSide,
+      tossDecision: tossDecision,
+      clearToss: tossWinnerSide == null || tossDecision == null,
+      openingStriker1Id: openingStriker1Id ?? existing.openingStriker1Id,
+      openingNonStriker1Id:
+          openingNonStriker1Id ?? existing.openingNonStriker1Id,
+      openingBowler1Id: openingBowler1Id ?? existing.openingBowler1Id,
+      adHocPlayers: extraAdHocPlayers != null
+          ? {...existing.adHocPlayers, ...extraAdHocPlayers}
+          : existing.adHocPlayers,
+      teamAPlayerIds: teamAPlayerIds ?? existing.teamAPlayerIds,
+      teamBPlayerIds: teamBPlayerIds ?? existing.teamBPlayerIds,
+      startedAt: DateTime.now(),
+    );
+    await saveMatch(updated);
+    if (isSignedInAccount && !updated.isDemo) {
+      try {
+        await ensureMatchSyncedToSupabase(matchId);
+      } catch (e) {
+        if (kDebugMode) debugPrint('startScheduledMatch cloud sync skipped: $e');
+      }
+    }
+    return updated;
+  }
+
   Future<void> deleteMatch(String matchId) async {
     final db = await database;
     await db.delete('ball_events', where: 'match_id = ?', whereArgs: [matchId]);
@@ -201,6 +300,8 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
         List<BallEvent> events,
         Map<String, String> playerNamesById,
         Map<String, String> teamNamesById,
+        Map<String, String> teamLogosById,
+        Map<String, ({String role, String? designation})> playerMetaById,
       })?> fetchRemoteMatch(String matchId) async {
     try {
       final raw = await Supabase.instance.client.rpc(
@@ -215,21 +316,36 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
       final config = MatchConfig.fromMap(Map<String, Object?>.from(matchRaw));
       final rawTeams = (bundle['teams'] as List?) ?? const [];
       final teamNames = <String, String>{};
+      final teamLogos = <String, String>{};
       for (final t in rawTeams) {
         if (t is Map) {
           final id = (t['id'] as String?) ?? '';
           final name = (t['name'] as String?) ?? '';
+          final logo = (t['logo_url'] as String?)?.trim() ?? '';
           if (id.isNotEmpty && name.isNotEmpty) teamNames[id] = name;
+          if (id.isNotEmpty && logo.isNotEmpty) teamLogos[id] = logo;
         }
       }
 
       final rawPlayers = (bundle['players'] as List?) ?? const [];
       final playerNames = <String, String>{...config.adHocPlayers};
+      final playerMeta = <String, ({String role, String? designation})>{};
       for (final p in rawPlayers) {
         if (p is Map) {
           final id = (p['id'] as String?) ?? '';
           final name = (p['display_name'] as String?) ?? '';
+          final role = (p['role'] as String?)?.trim() ?? '';
+          final designation = (p['designation'] as String?)?.trim();
           if (id.isNotEmpty && name.isNotEmpty) playerNames[id] = name;
+          if (id.isNotEmpty) {
+            playerMeta[id] = (
+              role: role,
+              designation:
+                  (designation != null && designation.isNotEmpty)
+                      ? designation
+                      : null,
+            );
+          }
         }
       }
 
@@ -247,6 +363,8 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
         events: events,
         playerNamesById: playerNames,
         teamNamesById: teamNames,
+        teamLogosById: teamLogos,
+        playerMetaById: playerMeta,
       );
     } catch (e) {
       if (kDebugMode) debugPrint('fetchRemoteMatch error: $e');
@@ -255,7 +373,7 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
   }
 
   /// Merges a remote `matches` row into a [MatchConfig], preserving local
-  /// `visibility` and `venue` if an older server payload omits those keys.
+  /// optional columns if an older server payload omits those keys.
   static MatchConfig mergeRemoteMatchConfig(
     Map<String, Object?> matchRawMap, {
     MatchConfig? existingLocal,
@@ -274,6 +392,14 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
           tossWinnerSide: existingLocal.tossWinnerSide,
           tossDecision: existingLocal.tossDecision,
         );
+      }
+      if (!matchRawMap.containsKey('scheduled_at') &&
+          existingLocal.scheduledAt != null) {
+        config = config.copyWith(scheduledAt: existingLocal.scheduledAt);
+      }
+      if (!matchRawMap.containsKey('started_at') &&
+          existingLocal.startedAt != null) {
+        config = config.copyWith(startedAt: existingLocal.startedAt);
       }
     }
     return config;
@@ -403,6 +529,8 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
       'first_innings_target_override': match.firstInningsTargetOverride,
       'visibility': match.visibility.name,
       'venue': match.venue,
+      'scheduled_at': match.scheduledAt?.millisecondsSinceEpoch,
+      'started_at': match.startedAt?.millisecondsSinceEpoch,
     };
 
     if (existingMatch == null) {

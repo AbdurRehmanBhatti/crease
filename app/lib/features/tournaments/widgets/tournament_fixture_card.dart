@@ -85,21 +85,30 @@ class TournamentFixtureCard extends StatelessWidget {
     required this.fixture,
     required this.onTap,
     this.onDiscardLiveMatch,
+    this.onScheduleFixture,
+    this.onShareSchedule,
+    this.onReschedule,
+    this.onCancelSchedule,
   });
 
   final ScheduledFixture fixture;
   final VoidCallback onTap;
   final VoidCallback? onDiscardLiveMatch;
+  final VoidCallback? onScheduleFixture;
+  final VoidCallback? onShareSchedule;
+  final VoidCallback? onReschedule;
+  final VoidCallback? onCancelSchedule;
 
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
     final match = fixture.match;
     final isLocked = fixture.lockedReason != null && match == null;
+    final isScheduled = fixture.isScheduled;
     final winner = match != null ? TournamentEngine.winnerOf(match) : null;
 
     String? scoreFor(String teamName) {
-      if (match == null) return null;
+      if (match == null || isScheduled) return null;
       if (match.innings1.battingTeam.toLowerCase() == teamName.toLowerCase()) {
         return '${match.innings1.scoreText} (${match.innings1.oversText})';
       }
@@ -134,6 +143,30 @@ class TournamentFixtureCard extends StatelessWidget {
           ],
         );
       }
+      if (isScheduled && match?.config.scheduledAt != null) {
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            color: c.pitchGreenSoft,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.event_rounded, size: 12, color: c.pitchGreen),
+              const SizedBox(width: 4),
+              Text(
+                MatchConfig.formatScheduledCompact(match!.config.scheduledAt!),
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      fontSize: 11,
+                      color: c.pitchGreen,
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+            ],
+          ),
+        );
+      }
       if (fixture.isCompleted) {
         return Text(
           'Result',
@@ -159,6 +192,46 @@ class TournamentFixtureCard extends StatelessWidget {
         ),
       );
     }
+
+    final menuItems = <CreaseMenuItem<String>>[
+      if (onScheduleFixture != null)
+        const CreaseMenuItem(
+          value: 'schedule',
+          label: 'Schedule fixture',
+          subtitle: 'Set kickoff date, time & venue',
+          icon: Icons.event_rounded,
+        ),
+      if (onShareSchedule != null)
+        const CreaseMenuItem(
+          value: 'share_schedule',
+          label: 'Share schedule poster',
+          subtitle: 'Send WhatsApp card & live link',
+          icon: Icons.share_rounded,
+        ),
+      if (onReschedule != null)
+        const CreaseMenuItem(
+          value: 'reschedule',
+          label: 'Edit date & venue',
+          subtitle: 'Reschedule kickoff time or ground',
+          icon: Icons.edit_calendar_rounded,
+        ),
+      if (onCancelSchedule != null)
+        const CreaseMenuItem(
+          value: 'cancel_schedule',
+          label: 'Remove schedule',
+          subtitle: 'Returns fixture to unscheduled',
+          icon: Icons.event_busy_rounded,
+          isDestructive: true,
+        ),
+      if (onDiscardLiveMatch != null)
+        const CreaseMenuItem(
+          value: 'discard',
+          label: 'Discard unstarted match',
+          subtitle: 'Returns this fixture to upcoming',
+          icon: Icons.delete_outline_rounded,
+          isDestructive: true,
+        ),
+    ];
 
     return CreasePressable(
       onTap: isLocked ? null : onTap,
@@ -186,7 +259,7 @@ class TournamentFixtureCard extends StatelessWidget {
                 ),
                 const Spacer(),
                 statusPill(),
-                if (onDiscardLiveMatch != null) ...[
+                if (menuItems.isNotEmpty) ...[
                   const SizedBox(width: 4),
                   CreaseMenuButton<String>(
                     compact: true,
@@ -195,17 +268,13 @@ class TournamentFixtureCard extends StatelessWidget {
                     tooltip: 'Match options',
                     sheetTitle: fixture.label,
                     onSelected: (v) {
-                      if (v == 'discard') onDiscardLiveMatch!();
+                      if (v == 'schedule') onScheduleFixture?.call();
+                      if (v == 'share_schedule') onShareSchedule?.call();
+                      if (v == 'reschedule') onReschedule?.call();
+                      if (v == 'cancel_schedule') onCancelSchedule?.call();
+                      if (v == 'discard') onDiscardLiveMatch?.call();
                     },
-                    items: const [
-                      CreaseMenuItem(
-                        value: 'discard',
-                        label: 'Discard unstarted match',
-                        subtitle: 'Returns this fixture to upcoming',
-                        icon: Icons.delete_outline_rounded,
-                        isDestructive: true,
-                      ),
-                    ],
+                    items: menuItems,
                   ),
                 ],
               ],
@@ -230,7 +299,43 @@ class TournamentFixtureCard extends StatelessWidget {
               isLoser:
                   winner != null && winner.toLowerCase() != teamB.toLowerCase(),
             ),
-            if (match?.resultSummary != null) ...[
+            if (isScheduled && match?.config.scheduledAt != null) ...[
+              const SizedBox(height: 9),
+              Divider(height: 1, color: c.hairlineSubtle),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Icon(
+                    Icons.schedule_rounded,
+                    size: 13.5,
+                    color: c.pitchGreen,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    MatchConfig.formatCountdownChip(match!.config.scheduledAt!),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: c.pitchGreen,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  if (match.config.venue != null &&
+                      match.config.venue!.trim().isNotEmpty) ...[
+                    Text(
+                      '  ·  ',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    Expanded(
+                      child: Text(
+                        match.config.venue!.trim(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ] else if (match?.resultSummary != null) ...[
               const SizedBox(height: 9),
               Divider(height: 1, color: c.hairlineSubtle),
               const SizedBox(height: 8),

@@ -12,30 +12,45 @@ class LiveBroadcastToggleTile extends StatelessWidget {
     required this.isPublic,
     required this.onChanged,
     this.isTournament = false,
+    this.isScheduled = false,
+    this.busy = false,
+    this.busyLabel,
+    this.fillColor,
   });
 
   final bool isPublic;
   final ValueChanged<bool> onChanged;
   final bool isTournament;
+  final bool isScheduled;
+  final bool busy;
+  final String? busyLabel;
+  final Color? fillColor;
 
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
-    final subtitle = isPublic
-        ? (isTournament
-            ? 'Public · Tournament and live matches appear on Crease Live'
-            : 'Public · Appears on Crease Live after the first ball')
-        : 'Unlisted · Only people with your link can view';
+    final subtitle = busy
+        ? (busyLabel ?? 'Updating broadcast status…')
+        : isPublic
+            ? (isTournament
+                ? 'Public · Tournament and live matches appear on Crease Live'
+                : (isScheduled
+                    ? 'Public · Appears under Live · Upcoming until kickoff'
+                    : 'Public · Appears on Crease Live after the first ball'))
+            : 'Unlisted · Only people with your link can view';
 
     return Semantics(
       toggled: isPublic,
+      enabled: !busy,
       label: 'Show on Live tab. $subtitle',
       child: InkWell(
         borderRadius: BorderRadius.circular(CreaseRadius.control),
-        onTap: () {
-          HapticFeedback.selectionClick();
-          onChanged(!isPublic);
-        },
+        onTap: busy
+            ? null
+            : () {
+                HapticFeedback.selectionClick();
+                onChanged(!isPublic);
+              },
         child: AnimatedContainer(
           duration: MediaQuery.disableAnimationsOf(context)
               ? Duration.zero
@@ -43,7 +58,9 @@ class LiveBroadcastToggleTile extends StatelessWidget {
           curve: Curves.easeOutCubic,
           padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
           decoration: BoxDecoration(
-            color: isPublic ? c.pitchGreenSoft.withValues(alpha: 0.55) : c.surfaceKey,
+            color: isPublic
+                ? c.pitchGreenSoft.withValues(alpha: 0.55)
+                : (fillColor ?? c.surfaceKey),
             borderRadius: BorderRadius.circular(CreaseRadius.control),
             border: Border.all(
               color: isPublic
@@ -98,15 +115,31 @@ class LiveBroadcastToggleTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
-              Switch.adaptive(
-                value: isPublic,
-                activeThumbColor: c.pitchGreen,
-                activeTrackColor: c.pitchGreen.withValues(alpha: 0.35),
-                onChanged: (v) {
-                  HapticFeedback.selectionClick();
-                  onChanged(v);
-                },
-              ),
+              if (busy)
+                SizedBox(
+                  width: 52,
+                  height: 32,
+                  child: Center(
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: c.pitchGreen,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                Switch.adaptive(
+                  value: isPublic,
+                  activeThumbColor: c.pitchGreen,
+                  activeTrackColor: c.pitchGreen.withValues(alpha: 0.35),
+                  onChanged: (v) {
+                    HapticFeedback.selectionClick();
+                    onChanged(v);
+                  },
+                ),
             ],
           ),
         ),

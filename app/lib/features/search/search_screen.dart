@@ -472,7 +472,11 @@ class _SearchScreenState extends State<SearchScreen> {
                                 title: '${m.config.teamA} v ${m.config.teamB}',
                                 subtitle: m.status == MatchStatus.live
                                     ? 'Live · ${m.config.formatLabel}'
-                                    : (m.resultSummary ?? m.config.formatLabel),
+                                    : m.status == MatchStatus.scheduled &&
+                                            m.config.scheduledAt != null
+                                        ? 'Upcoming · ${MatchConfig.formatScheduledCompact(m.config.scheduledAt!)}'
+                                        : (m.resultSummary ??
+                                            m.config.formatLabel),
                                 onTap: () => Navigator.of(context).push(
                                   MaterialPageRoute(
                                     builder: (_) => m.status == MatchStatus.live

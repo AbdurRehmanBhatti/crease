@@ -1,0 +1,5 @@
+en-US:
+• Match Scheduling & Pre-Match Centre: schedule fixtures with date, time & venue, countdown chips, and shareable Schedule Posters
+• Team-Owned Squads: pick your Playing XI from your club roster before kickoff with live sync across both teams
+• Redesigned Team & Player Matches: W/L/Live pills, full team scores, and Bat/Bowl stat chips with quick filters
+• Faster startup, pagination & instant Search across large match histories

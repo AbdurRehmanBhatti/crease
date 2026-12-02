@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.0+6 — 2026-12-02
+
+### Added
+- **Match Scheduling & Pre-Match Centre**: Schedule fixtures ahead of time with date, time, and optional venue; view countdown chips on Home and Team cards, share a Schedule Poster PNG, and inspect Pre-Match Centre (`Summary · Squads · Head to Head`).
+- **Side-Scoped Pre-Match Squads**: Team owners and match schedulers pick their Playing XI directly from their club roster (`update_scheduled_match_squad` RPC) with real-time sync across devices, while opposition club squads remain read-only until kickoff.
+- **Scale & Performance (Phases 1–3)**: Added SQLite `match_summaries` with keyset pagination and Home filter rail (`All · Live · Upcoming · Completed`), `player_match_stats` pre-aggregated career stats, lazy ball hydration, and incremental cloud delta sync (`pull_user_matches_delta`).
+
+### Changed
+- **Redesigned Team & Player Matches Tabs**: Upgraded `TeamMatchesTab` and `PlayerMatchesTab` with `Live` / `Upcoming` / `WON` / `LOST` status pills, opponent-first headers, tabular `Barlow` scoreboard & `BAT` / `BOWL` stat chips, and auto-scrolling filter pills.
+- **Modularized Home Screen**: Extracted `home_match_cards.dart`, `home_shell_widgets.dart`, and `home_tournaments_slivers.dart` from `home_screen.dart`.
+
+### Fixed
+- **Instant Global Search**: Moved `SearchScreen` summary and career-stats loading off the navigation tap path so Search opens immediately.
+
 ## 1.3.0+5 — 2026-11-30
 
 ### Added

@@ -374,6 +374,8 @@ class PreMatchCentreView extends StatefulWidget {
     required this.isLocalOwner,
     this.isTeamAOwned = false,
     this.isTeamBOwned = false,
+    this.canEditTeamA,
+    this.canEditTeamB,
     required this.teamLogosById,
     required this.playerMetaById,
     this.tournamentName,
@@ -391,6 +393,8 @@ class PreMatchCentreView extends StatefulWidget {
   final bool isLocalOwner;
   final bool isTeamAOwned;
   final bool isTeamBOwned;
+  final bool? canEditTeamA;
+  final bool? canEditTeamB;
   final Map<String, String> teamLogosById;
   final Map<String, ({String role, String? designation})> playerMetaById;
   final String? tournamentName;
@@ -558,10 +562,15 @@ class _PreMatchCentreViewState extends State<PreMatchCentreView> {
                     selectedSide: _squadSide,
                     onSelectSide: (s) => setState(() => _squadSide = s),
                     playerMetaById: widget.playerMetaById,
-                    isLocalOwner: widget.isLocalOwner,
-                    isSideOwned: _squadSide == MatchSide.a
-                        ? widget.isTeamAOwned
-                        : widget.isTeamBOwned,
+                    canEditSide: _squadSide == MatchSide.a
+                        ? (widget.canEditTeamA ??
+                            (widget.isTeamAOwned ||
+                                (widget.isLocalOwner && !widget.isTeamBOwned)))
+                        : (widget.canEditTeamB ??
+                            (widget.isTeamBOwned ||
+                                (widget.isLocalOwner &&
+                                    (cfg.teamBId == null ||
+                                        cfg.teamBId!.isEmpty)))),
                     onAddPlayer: widget.onAddPlayerToSide,
                     onRemovePlayer: widget.onRemovePlayerFromSide,
                   ),
@@ -1009,8 +1018,7 @@ class _PreMatchSquadsSection extends StatelessWidget {
     required this.selectedSide,
     required this.onSelectSide,
     required this.playerMetaById,
-    required this.isLocalOwner,
-    required this.isSideOwned,
+    required this.canEditSide,
     this.onAddPlayer,
     this.onRemovePlayer,
   });
@@ -1019,8 +1027,7 @@ class _PreMatchSquadsSection extends StatelessWidget {
   final MatchSide selectedSide;
   final ValueChanged<MatchSide> onSelectSide;
   final Map<String, ({String role, String? designation})> playerMetaById;
-  final bool isLocalOwner;
-  final bool isSideOwned;
+  final bool canEditSide;
   final Future<void> Function(MatchSide side)? onAddPlayer;
   final Future<void> Function(MatchSide side, String playerId)? onRemovePlayer;
 
@@ -1072,12 +1079,16 @@ class _PreMatchSquadsSection extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Squad not listed yet',
+                    canEditSide
+                        ? 'Squad not listed yet'
+                        : 'No squad selected yet',
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Players can be added now or picked when the match begins.',
+                    canEditSide
+                        ? 'Pick players from your team roster before kickoff.'
+                        : 'Missing players can still be added once the match begins.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
@@ -1152,7 +1163,7 @@ class _PreMatchSquadsSection extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (isLocalOwner && onRemovePlayer != null)
+                  if (canEditSide && onRemovePlayer != null)
                     IconButton(
                       visualDensity: VisualDensity.compact,
                       tooltip: 'Remove from match lineup',
@@ -1167,40 +1178,24 @@ class _PreMatchSquadsSection extends StatelessWidget {
                 ],
               ),
             ],
-          if (isLocalOwner && onAddPlayer != null) ...[
+          if (canEditSide && onAddPlayer != null) ...[
             const SizedBox(height: 14),
-            Builder(
-              builder: (context) {
-                final teamId = cfg.teamIdForSide(selectedSide);
-                final isOpponentClub =
-                    teamId != null && teamId.isNotEmpty && !isSideOwned;
-                final teamName = cfg.teamNameForSide(selectedSide);
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: () => onAddPlayer!(selectedSide),
-                      icon: const Icon(Icons.person_add_alt_1_rounded, size: 17),
-                      label: Text(
-                        isOpponentClub
-                            ? 'Add match-only player'
-                            : 'Add player to $teamName',
-                      ),
-                    ),
-                    if (isOpponentClub) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        'For this match only · won\'t edit $teamName\'s club squad',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              fontSize: 11.5,
-                              color: c.inkSecondary,
-                            ),
-                      ),
-                    ],
-                  ],
-                );
-              },
+            OutlinedButton.icon(
+              onPressed: () => onAddPlayer!(selectedSide),
+              icon: const Icon(Icons.person_add_alt_1_rounded, size: 17),
+              label: Text('Add player to ${cfg.teamNameForSide(selectedSide)}'),
+            ),
+          ] else if (players.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Divider(height: 1, color: c.hairlineSubtle),
+            const SizedBox(height: 12),
+            Text(
+              'Only ${cfg.teamNameForSide(selectedSide)}\'s owner can update this squad before the match.',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontSize: 11.5,
+                    color: c.inkSecondary,
+                  ),
             ),
           ],
         ],

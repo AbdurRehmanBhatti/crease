@@ -591,13 +591,17 @@ void main() {
       expect(removedSide, MatchSide.a);
       expect(removedPlayerId, 'p-a1');
 
-      // Switch to non-owned opponent club (Team B)
+      // Switch to non-owned opponent club (Team B) -> read-only
       await tester.tap(find.text('Opponent Club'));
       await tester.pumpAndSettle();
       expect(find.text('Ali'), findsOneWidget);
-      expect(find.text('Add match-only player'), findsOneWidget);
+      expect(find.text('Add match-only player'), findsNothing);
+      expect(find.text('Add player to Opponent Club'), findsNothing);
+      expect(find.byTooltip('Remove from match lineup'), findsNothing);
       expect(
-        find.text('For this match only · won\'t edit Opponent Club\'s club squad'),
+        find.text(
+          'Only Opponent Club\'s owner can update this squad before the match.',
+        ),
         findsOneWidget,
       );
 

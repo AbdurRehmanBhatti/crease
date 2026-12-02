@@ -144,6 +144,47 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
     return updated;
   }
 
+  /// Replaces the pre-match player IDs for [side] locally (if stored on this
+  /// device) and pushes the change via the side-scoped `update_scheduled_match_squad`
+  /// RPC so Team A's owner/scheduler and Team B's owner can each manage only
+  /// their own lineup.
+  Future<bool> setScheduledMatchSideSquad(
+    String matchId, {
+    required MatchSide side,
+    required List<String> playerIds,
+  }) async {
+    final existing = await getMatch(matchId);
+    if (existing != null) {
+      final nextA = side == MatchSide.a ? playerIds : existing.teamAPlayerIds;
+      final nextB = side == MatchSide.b ? playerIds : existing.teamBPlayerIds;
+      final updated = existing.copyWith(
+        teamAPlayerIds: nextA,
+        teamBPlayerIds: nextB,
+      );
+      await saveMatch(updated);
+      if (existing.isDemo) return true;
+    }
+
+    if (!isSignedInAccount) return existing != null;
+
+    try {
+      await Supabase.instance.client.rpc(
+        'update_scheduled_match_squad',
+        params: {
+          'p_match_id': matchId,
+          'p_side': side == MatchSide.a ? 'a' : 'b',
+          'p_player_ids': playerIds,
+        },
+      );
+      return true;
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('update_scheduled_match_squad failed: $e');
+      }
+      return existing != null;
+    }
+  }
+
   /// Updates the scheduled kickoff date/time and optional venue of a match,
   /// saving locally first and syncing best-effort to Supabase when signed in.
   Future<MatchConfig?> updateMatchSchedule(

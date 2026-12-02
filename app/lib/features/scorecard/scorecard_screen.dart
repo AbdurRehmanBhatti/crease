@@ -114,6 +114,9 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
       });
       if (derived.status == MatchStatus.scheduled) {
         _loadPreMatchExtras(localConfig);
+        if (store.isSignedInAccount) {
+          _subscribeRemoteUpdates();
+        }
       }
       return;
     }
@@ -273,6 +276,12 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
   }
 
   Future<void> _refreshRemote() async {
+    if (!_isRemoteLive) {
+      await LocalEventStore.instance.pullRemoteMatchToLocal(widget.matchId);
+      if (!mounted) return;
+      await _load();
+      return;
+    }
     final remote =
         await LocalEventStore.instance.fetchRemoteMatch(widget.matchId);
     if (!mounted || remote == null) return;
@@ -358,39 +367,68 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
     MatchSide side,
   ) async {
     final cfg = state.config;
-    final isOwned = side == MatchSide.a ? _isTeamAOwned : _isTeamBOwned;
     final teamId = cfg.teamIdForSide(side);
-    final isOpponentClub = teamId != null && teamId.isNotEmpty && !isOwned;
     final teamName = cfg.teamNameForSide(side);
+
+    if (teamId != null && teamId.isNotEmpty) {
+      final store = LocalEventStore.instance;
+      var team = await store.getTeam(teamId);
+      if ((team == null || team.squad.isEmpty) && store.isSignedInAccount) {
+        await store.pullRostersForLocalTeams();
+        team = await store.getTeam(teamId);
+      }
+      if (!mounted) return;
+      final existingIds = cfg.rosterIdsForSide(side).toSet();
+      final candidates = (team?.squad ?? const [])
+          .where((p) => !existingIds.contains(p.id))
+          .toList()
+        ..sort(
+          (a, b) => a.displayName
+              .toLowerCase()
+              .compareTo(b.displayName.toLowerCase()),
+        );
+
+      final pickedIds = await _showPickFromRosterSheet(
+        teamName: teamName,
+        candidates: candidates,
+        hasAnyRoster: (team?.squad ?? const []).isNotEmpty,
+      );
+      if (pickedIds == null || pickedIds.isEmpty || !mounted) return;
+
+      final nextIds = <String>[
+        ...cfg.rosterIdsForSide(side),
+        for (final id in pickedIds)
+          if (!existingIds.contains(id)) id,
+      ];
+      await store.setScheduledMatchSideSquad(
+        cfg.id,
+        side: side,
+        playerIds: nextIds,
+      );
+      if (!mounted) return;
+      if (_isRemoteLive) {
+        await _refreshRemote();
+      } else {
+        await _load();
+      }
+      return;
+    }
+
+    // Ad-hoc unlinked team fallback
     final ctrl = TextEditingController();
     final name = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(
-          isOpponentClub ? 'Add match-only player' : 'Add to $teamName',
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (isOpponentClub) ...[
-              Text(
-                'Applies to this match only — won\'t edit $teamName\'s club squad.',
-                style: Theme.of(ctx).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 12),
-            ],
-            TextField(
-              controller: ctrl,
-              autofocus: true,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'Player name',
-                hintText: 'e.g. Ali Raza',
-              ),
-              onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
-            ),
-          ],
+        title: Text('Add to $teamName'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(
+            labelText: 'Player name',
+            hintText: 'e.g. Ali Raza',
+          ),
+          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
         ),
         actions: [
           TextButton(
@@ -410,7 +448,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
       cfg.id,
       side: side,
       playerName: name,
-      addToOwnedSquad: isOwned,
+      addToOwnedSquad: false,
     );
     if (LocalEventStore.instance.isSignedInAccount && !cfg.isDemo) {
       try {
@@ -421,12 +459,180 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
     await _load();
   }
 
+  Future<List<String>?> _showPickFromRosterSheet({
+    required String teamName,
+    required List<dynamic> candidates,
+    required bool hasAnyRoster,
+  }) async {
+    final selected = <String>{};
+    return showModalBottomSheet<List<String>>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        final c = ctx.crease;
+        final maxHeight = MediaQuery.sizeOf(ctx).height * 0.72;
+        return StatefulBuilder(
+          builder: (ctx, setModalState) => GlassSurface(
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(CreaseRadius.sheet),
+            ),
+            fillColor: c.surfaceSheet,
+            padding: EdgeInsets.fromLTRB(
+              20,
+              14,
+              20,
+              20 + MediaQuery.paddingOf(ctx).bottom,
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxHeight),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  CreaseSheetHeader(
+                    title: 'Add to $teamName',
+                    subtitle:
+                        'Select players from $teamName\'s club roster for this match.',
+                  ),
+                  const SizedBox(height: 12),
+                  if (candidates.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 18),
+                      child: Text(
+                        hasAnyRoster
+                            ? 'All players from $teamName\'s roster are already in this match lineup.'
+                            : 'No players on $teamName\'s roster yet. Add players on the Team page first.',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
+                              color: c.inkSecondary,
+                            ),
+                      ),
+                    )
+                  else
+                    Flexible(
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: candidates.length,
+                        separatorBuilder: (_, _) =>
+                            Divider(height: 1, color: c.hairlineSubtle),
+                        itemBuilder: (_, i) {
+                          final p = candidates[i];
+                          final id = p.id as String;
+                          final name = p.displayName as String;
+                          final role = (p.role as String?) ?? '';
+                          final isPicked = selected.contains(id);
+                          return InkWell(
+                            onTap: () => setModalState(() {
+                              if (isPicked) {
+                                selected.remove(id);
+                              } else {
+                                selected.add(id);
+                              }
+                            }),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              child: Row(
+                                children: [
+                                  CreasePlayerAvatar(
+                                    name: name,
+                                    avatarUrl: p.avatarUrl as String?,
+                                    size: 36,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(ctx)
+                                              .textTheme
+                                              .bodyLarge
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                        ),
+                                        if (role.isNotEmpty)
+                                          Text(
+                                            role,
+                                            style: Theme.of(ctx)
+                                                .textTheme
+                                                .bodySmall,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  Icon(
+                                    isPicked
+                                        ? Icons.check_circle_rounded
+                                        : Icons.radio_button_unchecked_rounded,
+                                    color: isPicked
+                                        ? c.pitchGreen
+                                        : c.inkSecondary,
+                                    size: 22,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  const SizedBox(height: 14),
+                  if (candidates.isEmpty)
+                    OutlinedButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Close'),
+                    )
+                  else
+                    FilledButton(
+                      onPressed: selected.isEmpty
+                          ? null
+                          : () => Navigator.pop(ctx, selected.toList()),
+                      child: Text(
+                        selected.isEmpty
+                            ? 'Select players'
+                            : 'Add ${selected.length} player${selected.length == 1 ? '' : 's'}',
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _removePlayerFromScheduledSide(
     DerivedMatchState state,
     MatchSide side,
     String playerId,
   ) async {
     final cfg = state.config;
+    final teamId = cfg.teamIdForSide(side);
+    if (teamId != null && teamId.isNotEmpty) {
+      final nextIds = cfg
+          .rosterIdsForSide(side)
+          .where((id) => id != playerId)
+          .toList();
+      await LocalEventStore.instance.setScheduledMatchSideSquad(
+        cfg.id,
+        side: side,
+        playerIds: nextIds,
+      );
+      if (!mounted) return;
+      if (_isRemoteLive) {
+        await _refreshRemote();
+      } else {
+        await _load();
+      }
+      return;
+    }
     await LocalEventStore.instance.removePlayerFromMatchSide(
       cfg.id,
       side: side,
@@ -542,11 +748,18 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
       final logos = _isRemoteLive
           ? _remoteTeamLogos
           : LocalEventStore.instance.directory.teamLogosById;
+      final canEditA = _isTeamAOwned || (!_isRemoteLive && !_isTeamBOwned);
+      final canEditB = _isTeamBOwned ||
+          (!_isRemoteLive &&
+              (state.config.teamBId == null || state.config.teamBId!.isEmpty));
+      final canEditAnySquad = canEditA || canEditB;
       return PreMatchCentreView(
         state: state,
         isLocalOwner: !_isRemoteLive,
         isTeamAOwned: _isTeamAOwned,
         isTeamBOwned: _isTeamBOwned,
+        canEditTeamA: canEditA,
+        canEditTeamB: canEditB,
         teamLogosById: logos,
         playerMetaById: _remotePlayerMeta,
         tournamentName: _tournamentName,
@@ -556,10 +769,10 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
             !_isRemoteLive ? () => _startScheduledMatch(state) : null,
         onEditSchedule:
             !_isRemoteLive ? () => _editMatchSchedule(state) : null,
-        onAddPlayerToSide: !_isRemoteLive
+        onAddPlayerToSide: canEditAnySquad
             ? (side) => _addPlayerToScheduledSide(state, side)
             : null,
-        onRemovePlayerFromSide: !_isRemoteLive
+        onRemovePlayerFromSide: canEditAnySquad
             ? (side, pid) => _removePlayerFromScheduledSide(state, side, pid)
             : null,
         onToggleVisibility:

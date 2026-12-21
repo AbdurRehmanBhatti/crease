@@ -291,56 +291,7 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
   }
 
   void _showMvpFormulaSheet(BuildContext context) {
-    final c = context.crease;
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => GlassSurface(
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(CreaseRadius.sheet),
-        ),
-        fillColor: c.surfaceSheet,
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const CreaseSheetHeader(
-              title: 'How MVP points work',
-              subtitle: 'Derived directly from ball-by-ball match events.',
-            ),
-            const SizedBox(height: 12),
-            for (final item in const [
-              ('1 run scored', '+1 pt'),
-              ('Four (4)', '+1 bonus'),
-              ('Six (6)', '+2 bonus'),
-              ('Half-century (50+)', '+10 bonus'),
-              ('Century (100+)', '+25 bonus'),
-              ('Wicket taken', '+20 pts'),
-              ('Maiden over', '+10 pts'),
-              ('Catch / Stumping / Run-out', '+8 pts'),
-            ])
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 5),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(item.$1, style: Theme.of(ctx).textTheme.bodyMedium),
-                    Text(
-                      item.$2,
-                      style: creaseNumeralStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: c.pitchGreen,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
+    showCreaseMvpFormulaSheet(context);
   }
 
   @override
@@ -393,11 +344,11 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
         return a.toLowerCase().compareTo(b.toLowerCase());
       });
 
-    final recentForm = teamMatches
-        .map(_matchOutcomeForTeam)
-        .whereType<String>()
-        .take(5)
-        .toList();
+    final recentFormEntries = <({String code, MatchSummaryEntry match})>[
+      for (final m in teamMatches)
+        if (_matchOutcomeForTeam(m) case final code?)
+          (code: code, match: m),
+    ].take(5).toList();
     final wl = _winLossStats(teamMatches);
     final topScorer = StatsEngine.byRuns(cleanStatsList).firstOrNull;
     final topBowler = StatsEngine.byWickets(cleanStatsList)
@@ -838,7 +789,7 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
                             style: Theme.of(context).textTheme.labelMedium,
                           ),
                           const Spacer(),
-                          if (recentForm.isEmpty)
+                          if (recentFormEntries.isEmpty)
                             Text(
                               'No completed matches yet',
                               style: Theme.of(context)
@@ -850,34 +801,69 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                for (final code in recentForm)
-                                  Container(
-                                    width: 26,
-                                    height: 26,
-                                    margin: const EdgeInsets.only(left: 6),
-                                    alignment: Alignment.center,
-                                    decoration: BoxDecoration(
-                                      color: code == 'W'
-                                          ? c.pitchGreenSoft
-                                          : code == 'L'
-                                              ? c.wicketRedSoft
-                                              : c.pillMutedBg,
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      code,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelMedium
-                                          ?.copyWith(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w800,
-                                            color: code == 'W'
-                                                ? c.pitchGreen
-                                                : code == 'L'
-                                                    ? c.wicketRed
-                                                    : c.inkSecondary,
+                                for (final entry in recentFormEntries)
+                                  Tooltip(
+                                    message:
+                                        'Open ${entry.match.config.title}',
+                                    child: CreasePressable(
+                                      onTap: () {
+                                        HapticFeedback.selectionClick();
+                                        Navigator.of(context).push(
+                                          MaterialPageRoute(
+                                            builder: (_) => ScorecardScreen(
+                                              matchId:
+                                                  entry.match.config.id,
+                                            ),
                                           ),
+                                        );
+                                      },
+                                      borderRadius: BorderRadius.circular(10),
+                                      scale: 0.90,
+                                      child: SizedBox(
+                                        width: 38,
+                                        height: 44,
+                                        child: Center(
+                                          child: Container(
+                                            width: 30,
+                                            height: 30,
+                                            alignment: Alignment.center,
+                                            decoration: BoxDecoration(
+                                              color: entry.code == 'W'
+                                                  ? c.pitchGreenSoft
+                                                  : entry.code == 'L'
+                                                      ? c.wicketRedSoft
+                                                      : c.pillMutedBg,
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              border: Border.all(
+                                                color: entry.code == 'W'
+                                                    ? c.pitchGreen
+                                                        .withValues(alpha: 0.25)
+                                                    : entry.code == 'L'
+                                                        ? c.wicketRed.withValues(
+                                                            alpha: 0.25,
+                                                          )
+                                                        : c.hairline,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              entry.code,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .labelMedium
+                                                  ?.copyWith(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: entry.code == 'W'
+                                                        ? c.pitchGreen
+                                                        : entry.code == 'L'
+                                                            ? c.wicketRed
+                                                            : c.inkSecondary,
+                                                  ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
                               ],
@@ -925,27 +911,35 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
                       const SizedBox(height: 14),
                       Builder(
                         builder: (context) {
+                          final disableAnim =
+                              MediaQuery.disableAnimationsOf(context);
                           final wonPct =
                               wl.played > 0 ? (wl.won * 100 / wl.played) : 0.0;
                           final lostPct =
                               wl.played > 0 ? (wl.lost * 100 / wl.played) : 0.0;
-                          final wonFlex = wl.played > 0
-                              ? (wonPct * 10).round().clamp(0, 1000)
-                              : 0;
-                          final lostFlex = wl.played > 0
-                              ? (lostPct * 10).round().clamp(0, 1000)
-                              : 0;
-                          final tiedFlex = wl.played > 0
-                              ? (1000 - wonFlex - lostFlex).clamp(0, 1000)
-                              : 1000;
+                          final wonFrac = wl.played > 0
+                              ? (wl.won / wl.played).clamp(0.0, 1.0)
+                              : 0.0;
+                          final lostFrac = wl.played > 0
+                              ? (wl.lost / wl.played).clamp(0.0, 1.0)
+                              : 0.0;
+                          final tiedFrac = wl.played > 0
+                              ? (1.0 - wonFrac - lostFrac).clamp(0.0, 1.0)
+                              : 1.0;
+                          final barDur = disableAnim
+                              ? Duration.zero
+                              : const Duration(milliseconds: 320);
                           return Column(
                             children: [
                               Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(
-                                    'Won ${wonPct.toStringAsFixed(0)}%',
+                                  CreaseCountUpText(
+                                    value: wonPct.round(),
+                                    prefix: 'Won ',
+                                    suffix: '%',
+                                    duration: const Duration(milliseconds: 260),
                                     style: creaseNumeralStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w700,
@@ -954,8 +948,11 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
                                           : c.inkSecondary,
                                     ),
                                   ),
-                                  Text(
-                                    'Lost ${lostPct.toStringAsFixed(0)}%',
+                                  CreaseCountUpText(
+                                    value: lostPct.round(),
+                                    prefix: 'Lost ',
+                                    suffix: '%',
+                                    duration: const Duration(milliseconds: 260),
                                     style: creaseNumeralStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
@@ -971,29 +968,33 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
                                 borderRadius: BorderRadius.circular(6),
                                 child: SizedBox(
                                   height: 9,
-                                  child: Row(
-                                    children: [
-                                      if (wonFlex > 0)
-                                        Expanded(
-                                          flex: wonFlex,
-                                          child: Container(color: c.pitchGreen),
-                                        ),
-                                      if (tiedFlex > 0)
-                                        Expanded(
-                                          flex: tiedFlex,
-                                          child: Container(
+                                  child: LayoutBuilder(
+                                    builder: (_, constraints) {
+                                      final totalW = constraints.maxWidth;
+                                      return Row(
+                                        children: [
+                                          AnimatedContainer(
+                                            duration: barDur,
+                                            curve: Curves.easeOutCubic,
+                                            width: totalW * wonFrac,
+                                            color: c.pitchGreen,
+                                          ),
+                                          AnimatedContainer(
+                                            duration: barDur,
+                                            curve: Curves.easeOutCubic,
+                                            width: totalW * tiedFrac,
                                             color: c.pillMutedBg,
                                           ),
-                                        ),
-                                      if (lostFlex > 0)
-                                        Expanded(
-                                          flex: lostFlex,
-                                          child: Container(
+                                          AnimatedContainer(
+                                            duration: barDur,
+                                            curve: Curves.easeOutCubic,
+                                            width: totalW * lostFrac,
                                             color: c.wicketRed
                                                 .withValues(alpha: 0.72),
                                           ),
-                                        ),
-                                    ],
+                                        ],
+                                      );
+                                    },
                                   ),
                                 ),
                               ),
@@ -1002,24 +1003,24 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
                                 children: [
                                   _MiniStatBox(
                                     label: 'Matches',
-                                    value: '${wl.played}',
+                                    numericValue: wl.played,
                                   ),
                                   const SizedBox(width: 8),
                                   _MiniStatBox(
                                     label: 'Won',
-                                    value: '${wl.won}',
+                                    numericValue: wl.won,
                                     highlight: wl.won > 0,
                                   ),
                                   const SizedBox(width: 8),
                                   _MiniStatBox(
                                     label: 'Lost',
-                                    value: '${wl.lost}',
+                                    numericValue: wl.lost,
                                   ),
                                   if (wl.tied > 0) ...[
                                     const SizedBox(width: 8),
                                     _MiniStatBox(
                                       label: 'Tied',
-                                      value: '${wl.tied}',
+                                      numericValue: wl.tied,
                                     ),
                                   ],
                                 ],
@@ -1678,17 +1679,24 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
 class _MiniStatBox extends StatelessWidget {
   const _MiniStatBox({
     required this.label,
-    required this.value,
+    this.value,
+    this.numericValue,
     this.highlight = false,
-  });
+  }) : assert(value != null || numericValue != null);
 
   final String label;
-  final String value;
+  final String? value;
+  final int? numericValue;
   final bool highlight;
 
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
+    final valStyle = creaseNumeralStyle(
+      fontSize: 18,
+      fontWeight: FontWeight.w700,
+      color: highlight ? c.pitchGreen : c.inkPrimary,
+    );
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
@@ -1699,14 +1707,14 @@ class _MiniStatBox extends StatelessWidget {
         ),
         child: Column(
           children: [
-            Text(
-              value,
-              style: creaseNumeralStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: highlight ? c.pitchGreen : c.inkPrimary,
-              ),
-            ),
+            if (numericValue != null)
+              CreaseCountUpText(
+                value: numericValue!,
+                duration: const Duration(milliseconds: 260),
+                style: valStyle,
+              )
+            else
+              Text(value!, style: valStyle),
             const SizedBox(height: 2),
             Text(
               label,

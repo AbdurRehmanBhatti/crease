@@ -818,7 +818,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   height: 58,
                                   decoration: BoxDecoration(
                                     color: c.pitchGreenSoft,
-                                    borderRadius: BorderRadius.circular(16),
+                                    shape: BoxShape.circle,
                                     border: Border.all(
                                       color: c.pitchGreen.withValues(alpha: 0.25),
                                     ),
@@ -834,9 +834,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         )
                                       : (_profile.avatarUrl != null &&
                                               _profile.avatarUrl!.isNotEmpty)
-                                          ? ClipRRect(
-                                              borderRadius:
-                                                  BorderRadius.circular(15),
+                                          ? ClipOval(
                                               child: Image.network(
                                                 _profile.avatarUrl!,
                                                 width: double.infinity,

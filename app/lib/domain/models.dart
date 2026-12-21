@@ -756,6 +756,8 @@ class BallEvent {
     String? dismissedBatterId,
     String? fielderId,
     String? nextBatterId,
+    bool clearWicket = false,
+    bool clearFielder = false,
     bool? synced,
     bool? voided,
   }) {
@@ -771,10 +773,12 @@ class BallEvent {
       extraType: extraType ?? this.extraType,
       extraRuns: extraRuns ?? this.extraRuns,
       isWicket: isWicket ?? this.isWicket,
-      wicketType: wicketType ?? this.wicketType,
-      dismissedBatterId: dismissedBatterId ?? this.dismissedBatterId,
-      fielderId: fielderId ?? this.fielderId,
-      nextBatterId: nextBatterId ?? this.nextBatterId,
+      wicketType: clearWicket ? null : (wicketType ?? this.wicketType),
+      dismissedBatterId:
+          clearWicket ? null : (dismissedBatterId ?? this.dismissedBatterId),
+      fielderId:
+          (clearWicket || clearFielder) ? null : (fielderId ?? this.fielderId),
+      nextBatterId: clearWicket ? null : (nextBatterId ?? this.nextBatterId),
       synced: synced ?? this.synced,
       voided: voided ?? this.voided,
       createdAt: createdAt,

@@ -651,12 +651,19 @@ class _LiveFeedMatchCard extends StatelessWidget {
     final inn1Active = isLive && match.battingSide == match.inn1BattingSide;
     final inn2Active = isLive && match.battingSide == match.resolvedInn2Side;
 
+    final isHero = isLive || isBreak;
+    final primaryInk = isHero ? c.heroInkPrimary : c.inkPrimary;
+    final secondaryInk = isHero ? c.heroInkSecondary : c.inkSecondary;
+    final accentGreen = isHero ? c.heroAccentGreen : c.pitchGreen;
+    final chipBg = isHero ? c.heroSurfaceElevated : c.pillMutedBg;
+    final dividerColor = isHero ? c.heroHairline : c.hairlineSubtle;
+
     final footerText = match.statusLine;
     final footerColor = isCompleted
         ? c.pitchGreen
-        : (isLive && footerText != null && footerText.contains('need '))
-            ? c.inkPrimary
-            : c.inkSecondary;
+        : (isHero && footerText != null && footerText.contains('need '))
+            ? accentGreen
+            : secondaryInk;
 
     final stale = _staleLabel();
     final rightFooter = stale ?? match.venue;
@@ -664,7 +671,8 @@ class _LiveFeedMatchCard extends StatelessWidget {
     return CreasePressable(
       onTap: onTap,
       child: GlassSurface(
-        borderColor: c.hairline,
+        fillColor: isHero ? c.heroSurface : c.surfaceGlass,
+        borderColor: isHero ? c.heroHairline : c.hairline,
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -673,13 +681,15 @@ class _LiveFeedMatchCard extends StatelessWidget {
             Row(
               children: [
                 if (isLive) ...[
-                  const CreaseLiveDot(size: 7),
+                  CreaseLiveDot(size: 7, color: accentGreen),
                   const SizedBox(width: 6),
                   Text(
-                    'Live',
+                    'LIVE',
                     style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: c.pitchGreen,
-                          fontWeight: FontWeight.w700,
+                          color: accentGreen,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.7,
+                          fontSize: 11,
                         ),
                   ),
                 ] else
@@ -687,7 +697,9 @@ class _LiveFeedMatchCard extends StatelessWidget {
                     isBreak
                         ? 'Innings break'
                         : (match.status == 'abandoned' ? 'Abandoned' : 'Final'),
-                    style: Theme.of(context).textTheme.labelMedium,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: secondaryInk,
+                        ),
                   ),
                 const SizedBox(width: 8),
                 Container(
@@ -696,14 +708,14 @@ class _LiveFeedMatchCard extends StatelessWidget {
                     vertical: 2,
                   ),
                   decoration: BoxDecoration(
-                    color: c.pillMutedBg,
+                    color: chipBg,
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
                     match.formatLabel,
                     style: Theme.of(context).textTheme.labelMedium?.copyWith(
                           fontSize: 10.5,
-                          color: c.inkPrimary,
+                          color: primaryInk,
                           fontWeight: FontWeight.w700,
                         ),
                   ),
@@ -716,7 +728,7 @@ class _LiveFeedMatchCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                            color: c.inkSecondary,
+                            color: secondaryInk,
                             fontSize: 11.5,
                           ),
                     ),
@@ -728,6 +740,7 @@ class _LiveFeedMatchCard extends StatelessWidget {
                   _LastBallPill(
                     label: match.lastBallLabel!,
                     kind: match.lastBallKind,
+                    onDarkHero: isHero,
                   ),
                 ],
               ],
@@ -742,6 +755,7 @@ class _LiveFeedMatchCard extends StatelessWidget {
               score: match.inn1ScoreText,
               overs: '${match.inn1Overs} ov',
               isHighlighted: inn1Active,
+              onDarkHero: isHero,
               dimmed: isCompleted &&
                   footerText != null &&
                   !footerText.toLowerCase().startsWith(inn1Team.toLowerCase()),
@@ -756,6 +770,7 @@ class _LiveFeedMatchCard extends StatelessWidget {
               score: match.inn2Started ? match.inn2ScoreText : null,
               overs: match.inn2Started ? '${match.inn2Overs} ov' : 'Yet to bat',
               isHighlighted: inn2Active,
+              onDarkHero: isHero,
               dimmed: !match.inn2Started ||
                   (isCompleted &&
                       footerText != null &&
@@ -766,7 +781,7 @@ class _LiveFeedMatchCard extends StatelessWidget {
 
             if (footerText != null || rightFooter != null) ...[
               const SizedBox(height: 11),
-              Divider(height: 1, color: c.hairlineSubtle),
+              Divider(height: 1, color: dividerColor),
               const SizedBox(height: 9),
               Row(
                 children: [
@@ -789,7 +804,7 @@ class _LiveFeedMatchCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                            color: c.inkSecondary,
+                            color: secondaryInk,
                             fontSize: 11.5,
                           ),
                     ),
@@ -813,6 +828,7 @@ class _FeedTeamRow extends StatelessWidget {
     required this.overs,
     required this.isHighlighted,
     required this.dimmed,
+    this.onDarkHero = false,
   });
 
   final String teamName;
@@ -822,11 +838,14 @@ class _FeedTeamRow extends StatelessWidget {
   final String overs;
   final bool isHighlighted;
   final bool dimmed;
+  final bool onDarkHero;
 
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
-    final nameColor = dimmed ? c.inkSecondary : c.inkPrimary;
+    final primaryInk = onDarkHero ? c.heroInkPrimary : c.inkPrimary;
+    final secondaryInk = onDarkHero ? c.heroInkSecondary : c.inkSecondary;
+    final nameColor = dimmed ? secondaryInk : primaryInk;
     return Row(
       children: [
         CreaseTeamBadge(
@@ -854,7 +873,7 @@ class _FeedTeamRow extends StatelessWidget {
           Text(
             overs,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: c.inkSecondary,
+                  color: secondaryInk,
                   fontSize: 12,
                 ),
           ),
@@ -862,7 +881,7 @@ class _FeedTeamRow extends StatelessWidget {
           Text(
             score!,
             style: creaseNumeralStyle(
-              fontSize: 21,
+              fontSize: onDarkHero ? 22 : 21,
               fontWeight: FontWeight.w700,
               color: nameColor,
             ),
@@ -871,7 +890,7 @@ class _FeedTeamRow extends StatelessWidget {
           Text(
             overs,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: c.inkSecondary,
+                  color: secondaryInk,
                   fontSize: 12.5,
                 ),
           ),
@@ -881,10 +900,15 @@ class _FeedTeamRow extends StatelessWidget {
 }
 
 class _LastBallPill extends StatelessWidget {
-  const _LastBallPill({required this.label, required this.kind});
+  const _LastBallPill({
+    required this.label,
+    required this.kind,
+    this.onDarkHero = false,
+  });
 
   final String label;
   final String kind;
+  final bool onDarkHero;
 
   @override
   Widget build(BuildContext context) {
@@ -893,14 +917,16 @@ class _LastBallPill extends StatelessWidget {
     final Color fg;
     switch (kind) {
       case 'wicket':
-        bg = c.wicketRedSoft;
-        fg = c.wicketRed;
+        bg = onDarkHero ? CreaseColors.wicketRed : c.wicketRedSoft;
+        fg = onDarkHero ? Colors.white : c.wicketRed;
       case 'boundary':
-        bg = c.pitchGreenSoft;
-        fg = c.pitchGreen;
+        bg = onDarkHero
+            ? c.heroAccentGreen.withValues(alpha: 0.22)
+            : c.pitchGreenSoft;
+        fg = onDarkHero ? c.heroAccentGreen : c.pitchGreen;
       default:
-        bg = c.pillMutedBg;
-        fg = c.inkPrimary;
+        bg = onDarkHero ? c.heroSurfaceElevated : c.pillMutedBg;
+        fg = onDarkHero ? c.heroInkPrimary : c.inkPrimary;
     }
     return Container(
       constraints: const BoxConstraints(minWidth: 26),

@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../domain/match_insights.dart';
 import '../../../domain/models.dart';
 import '../../../theme/crease_theme.dart';
+import '../../../widgets/crease_ui.dart';
 import '../../../widgets/glass_surface.dart';
 import 'scorecard_shared_widgets.dart';
 
-/// Charts tab (Worm graph, Manhattan, Scoring breakdown) inside `ScorecardScreen`.
-class ScorecardChartsTab extends StatelessWidget {
+/// Interactive Charts tab (Worm graph, Manhattan, Scoring breakdown) inside `ScorecardScreen`.
+class ScorecardChartsTab extends StatefulWidget {
   const ScorecardChartsTab({
     super.key,
     required this.state,
@@ -24,86 +26,352 @@ class ScorecardChartsTab extends StatelessWidget {
   final ValueChanged<int> onSelectInnings;
 
   @override
+  State<ScorecardChartsTab> createState() => _ScorecardChartsTabState();
+}
+
+class _ScorecardChartsTabState extends State<ScorecardChartsTab> {
+  int? _selectedWormOver;
+  int? _selectedManhattanIndex;
+
+  @override
+  void didUpdateWidget(covariant ScorecardChartsTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedInnings != widget.selectedInnings) {
+      _selectedManhattanIndex = null;
+    }
+  }
+
+  void _scrubWorm(double dx, double width, int maxOvers) {
+    if (maxOvers <= 0) return;
+    const leftPad = 28.0;
+    final chartW = (width - leftPad).clamp(1.0, double.infinity);
+    final rel = ((dx - leftPad) / chartW).clamp(0.0, 1.0);
+    final over = (rel * maxOvers).round().clamp(1, maxOvers);
+    if (over != _selectedWormOver) {
+      HapticFeedback.selectionClick();
+      setState(() => _selectedWormOver = over);
+    }
+  }
+
+  void _scrubManhattan(double dx, double width, int count, {bool toggle = false}) {
+    if (count <= 0) return;
+    const leftPad = 24.0;
+    final chartW = (width - leftPad).clamp(1.0, double.infinity);
+    final rel = ((dx - leftPad) / chartW).clamp(0.0, 0.9999);
+    final idx = (rel * count).floor().clamp(0, count - 1);
+    if (toggle && idx == _selectedManhattanIndex) {
+      HapticFeedback.selectionClick();
+      setState(() => _selectedManhattanIndex = null);
+    } else if (idx != _selectedManhattanIndex) {
+      HapticFeedback.selectionClick();
+      setState(() => _selectedManhattanIndex = idx);
+    }
+  }
+
+  ({int over, int cumulativeRuns, int wickets})? _pointForOver(
+    List<({int over, int cumulativeRuns, int wickets})> pts,
+    int over,
+  ) {
+    for (final p in pts) {
+      if (p.over == over) return p;
+    }
+    return null;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = context.crease;
+    final state = widget.state;
+    final innings = widget.innings;
     final worm1 = MatchInsights.wormPoints(state.innings1);
     final worm2 = state.innings2 != null
         ? MatchInsights.wormPoints(state.innings2!)
         : const <({int over, int cumulativeRuns, int wickets})>[];
+    final allWorm = [...worm1, ...worm2];
+    final maxWormOvers = allWorm.fold<int>(0, (p, e) => e.over > p ? e.over : p);
+    final activeWormOver = (_selectedWormOver != null &&
+            _selectedWormOver! >= 1 &&
+            _selectedWormOver! <= maxWormOvers)
+        ? _selectedWormOver
+        : null;
+
+    final overs = innings.overs;
+    final activeManhattanIdx = (_selectedManhattanIndex != null &&
+            _selectedManhattanIndex! >= 0 &&
+            _selectedManhattanIndex! < overs.length)
+        ? _selectedManhattanIndex
+        : null;
+
     final breakdown = MatchInsights.breakdown(innings);
+
+    final pt1 = activeWormOver != null ? _pointForOver(worm1, activeWormOver) : null;
+    final pt2 = activeWormOver != null ? _pointForOver(worm2, activeWormOver) : null;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
       children: [
-        // 1. Worm Graph (overlays both innings with Steel Slate vs Pitch Green)
+        // 1. Interactive Worm Graph
         const ScorecardSectionTitle('Worm graph (cumulative runs)'),
         GlassSurface(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
-                  if (worm1.isNotEmpty) ...[
-                    _LegendDot(
-                      color: c.chartSecondary,
-                      label: state.innings1.battingTeam,
+                  Expanded(
+                    child: Wrap(
+                      spacing: 14,
+                      runSpacing: 4,
+                      children: [
+                        if (worm1.isNotEmpty)
+                          _LegendDot(
+                            color: c.chartSecondary,
+                            label: state.innings1.battingTeam,
+                          ),
+                        if (worm2.isNotEmpty && state.innings2 != null)
+                          _LegendDot(
+                            color: c.pitchGreen,
+                            label: state.innings2!.battingTeam,
+                          ),
+                      ],
                     ),
-                    const SizedBox(width: 14),
-                  ],
-                  if (worm2.isNotEmpty && state.innings2 != null)
-                    _LegendDot(
-                      color: c.pitchGreen,
-                      label: state.innings2!.battingTeam,
-                    ),
+                  ),
+                  if (maxWormOvers > 0)
+                    activeWormOver != null
+                        ? TextButton(
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              setState(() => _selectedWormOver = null);
+                            },
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              minimumSize: const Size(48, 36),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: Text(
+                              'Clear',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelMedium
+                                  ?.copyWith(
+                                    fontSize: 11.5,
+                                    color: c.pitchGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                          )
+                        : Text(
+                            'Tap or drag',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelMedium
+                                ?.copyWith(
+                                  fontSize: 11,
+                                  color: c.inkSecondary,
+                                ),
+                          ),
                 ],
               ),
+              if (activeWormOver != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: c.surfaceKey,
+                    borderRadius: BorderRadius.circular(CreaseRadius.badge),
+                    border: Border.all(color: c.hairlineSubtle),
+                  ),
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'After Ov $activeWormOver',
+                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                              color: c.inkPrimary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      if (pt1 != null)
+                        _ReadoutChip(
+                          color: c.chartSecondary,
+                          text:
+                              '${state.innings1.battingTeam}: ${pt1.cumulativeRuns}${pt1.wickets > 0 ? ' (${pt1.wickets}w)' : ''}',
+                        ),
+                      if (pt2 != null && state.innings2 != null)
+                        _ReadoutChip(
+                          color: c.pitchGreen,
+                          text:
+                              '${state.innings2!.battingTeam}: ${pt2.cumulativeRuns}${pt2.wickets > 0 ? ' (${pt2.wickets}w)' : ''}',
+                        ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 10),
               SizedBox(
-                height: 168,
-                child: CustomPaint(
-                  painter: _WormPainter(
-                    series1: worm1,
-                    series2: worm2,
-                    color1: c.chartSecondary,
-                    color2: c.pitchGreen,
-                    wicketColor: c.wicketRed,
-                    gridColor: c.hairlineSubtle,
-                    labelColor: c.inkSecondary,
+                height: 172,
+                child: LayoutBuilder(
+                  builder: (context, constraints) => GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (d) =>
+                        _scrubWorm(d.localPosition.dx, constraints.maxWidth, maxWormOvers),
+                    onHorizontalDragStart: (d) =>
+                        _scrubWorm(d.localPosition.dx, constraints.maxWidth, maxWormOvers),
+                    onHorizontalDragUpdate: (d) =>
+                        _scrubWorm(d.localPosition.dx, constraints.maxWidth, maxWormOvers),
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0.0, end: 1.0),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 460),
+                      curve: Curves.easeOutCubic,
+                      builder: (_, progress, _) => CustomPaint(
+                        painter: _WormPainter(
+                          series1: worm1,
+                          series2: worm2,
+                          color1: c.chartSecondary,
+                          color2: c.pitchGreen,
+                          wicketColor: c.wicketRed,
+                          gridColor: c.hairlineSubtle,
+                          labelColor: c.inkSecondary,
+                          selectedOver: activeWormOver,
+                          guideColor: c.inkPrimary.withValues(alpha: 0.28),
+                          surfaceColor: c.surfaceGlass,
+                          progress: progress,
+                        ),
+                        size: Size.infinite,
+                      ),
+                    ),
                   ),
-                  size: Size.infinite,
                 ),
               ),
             ],
           ),
         ),
 
-        if (hasBothInnings) ...[
+        if (widget.hasBothInnings) ...[
           const SizedBox(height: 16),
           ScorecardInningsSwitcher(
             state: state,
-            selectedInnings: selectedInnings,
-            onSelect: onSelectInnings,
+            selectedInnings: widget.selectedInnings,
+            onSelect: widget.onSelectInnings,
           ),
         ],
 
         const SizedBox(height: 16),
 
-        // 2. Manhattan Chart
+        // 2. Interactive Manhattan Chart
         const ScorecardSectionTitle('Manhattan (runs per over)'),
         GlassSurface(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-          child: SizedBox(
-            height: 138,
-            child: CustomPaint(
-              painter: _ManhattanPainter(
-                overs: innings.overs,
-                barColor: c.pitchGreen,
-                wicketColor: c.wicketRed,
-                gridColor: c.hairlineSubtle,
-                labelColor: c.inkSecondary,
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: activeManhattanIdx != null
+                        ? _ManhattanReadout(
+                            over: overs[activeManhattanIdx],
+                          )
+                        : Text(
+                            overs.isEmpty
+                                ? 'No overs bowled yet'
+                                : '${overs.length} over${overs.length == 1 ? '' : 's'} · ${innings.totalRuns} runs',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.labelMedium,
+                          ),
+                  ),
+                  if (overs.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    activeManhattanIdx != null
+                        ? TextButton(
+                            onPressed: () {
+                              HapticFeedback.selectionClick();
+                              setState(() => _selectedManhattanIndex = null);
+                            },
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              minimumSize: const Size(48, 36),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: Text(
+                              'Clear',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelMedium
+                                  ?.copyWith(
+                                    fontSize: 11.5,
+                                    color: c.pitchGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                          )
+                        : Text(
+                            'Tap a bar',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelMedium
+                                ?.copyWith(
+                                  fontSize: 11,
+                                  color: c.inkSecondary,
+                                ),
+                          ),
+                  ],
+                ],
               ),
-              size: Size.infinite,
-            ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 146,
+                child: LayoutBuilder(
+                  builder: (context, constraints) => GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (d) => _scrubManhattan(
+                      d.localPosition.dx,
+                      constraints.maxWidth,
+                      overs.length,
+                      toggle: true,
+                    ),
+                    onHorizontalDragUpdate: (d) => _scrubManhattan(
+                      d.localPosition.dx,
+                      constraints.maxWidth,
+                      overs.length,
+                    ),
+                    child: TweenAnimationBuilder<double>(
+                      key: ValueKey('man-${widget.selectedInnings}'),
+                      tween: Tween(begin: 0.0, end: 1.0),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 420),
+                      curve: Curves.easeOutCubic,
+                      builder: (_, progress, _) => CustomPaint(
+                        painter: _ManhattanPainter(
+                          overs: overs,
+                          barColor: c.pitchGreen,
+                          wicketColor: c.wicketRed,
+                          gridColor: c.hairlineSubtle,
+                          labelColor: c.inkSecondary,
+                          valueColor: c.inkPrimary,
+                          selectedIndex: activeManhattanIdx,
+                          progress: progress,
+                        ),
+                        size: Size.infinite,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
 
@@ -115,23 +383,94 @@ class ScorecardChartsTab extends StatelessWidget {
           children: [
             _MiniMetric(
               label: 'Dot balls',
-              value: '${breakdown.dotPercent.toStringAsFixed(0)}%',
+              numericValue: breakdown.dotPercent.round(),
+              suffix: '%',
               sub: '${breakdown.dotBalls} of ${breakdown.legalBalls}',
             ),
             const SizedBox(width: 10),
             _MiniMetric(
               label: 'Boundaries',
-              value: '${breakdown.boundaryRunPercent.toStringAsFixed(0)}%',
+              numericValue: breakdown.boundaryRunPercent.round(),
+              suffix: '%',
               sub: '${breakdown.fours}×4 · ${breakdown.sixes}×6',
               highlight: true,
             ),
             const SizedBox(width: 10),
             _MiniMetric(
               label: 'Extras',
-              value: '${breakdown.extrasRuns}',
+              numericValue: breakdown.extrasRuns,
               sub: 'runs',
             ),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+class _ReadoutChip extends StatelessWidget {
+  const _ReadoutChip({required this.color, required this.text});
+  final Color color;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          text,
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: context.crease.inkPrimary,
+                fontWeight: FontWeight.w600,
+              ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ManhattanReadout extends StatelessWidget {
+  const _ManhattanReadout({required this.over});
+  final OverSummary over;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.crease;
+    return Row(
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+          decoration: BoxDecoration(
+            color: c.pitchGreenSoft,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Text(
+            'Ov ${over.overNumber}',
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: c.pitchGreen,
+                ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            '${over.bowler} · ${over.runsInOver} run${over.runsInOver == 1 ? '' : 's'}${over.wicketsInOver > 0 ? ' · ${over.wicketsInOver} wkt' : ''}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: c.inkPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
         ),
       ],
     );
@@ -163,13 +502,15 @@ class _LegendDot extends StatelessWidget {
 class _MiniMetric extends StatelessWidget {
   const _MiniMetric({
     required this.label,
-    required this.value,
+    required this.numericValue,
     required this.sub,
+    this.suffix = '',
     this.highlight = false,
   });
 
   final String label;
-  final String value;
+  final int numericValue;
+  final String suffix;
   final String sub;
   final bool highlight;
 
@@ -178,13 +519,16 @@ class _MiniMetric extends StatelessWidget {
     final c = context.crease;
     return Expanded(
       child: GlassSurface(
+        fillColor: c.surfaceRecessed,
         borderRadius: BorderRadius.circular(CreaseRadius.card),
-        borderColor: c.hairline,
+        borderColor: c.hairlineSubtle,
+        elevationShadow: false,
         padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
         child: Column(
           children: [
-            Text(
-              value,
+            CreaseCountUpText(
+              value: numericValue,
+              suffix: suffix,
               style: creaseNumeralStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.w700,
@@ -209,7 +553,7 @@ class _MiniMetric extends StatelessWidget {
   }
 }
 
-/// Lightweight CustomPainter Worm Graph (cumulative runs per over + wicket dots + axis labels).
+/// Interactive CustomPainter Worm Graph (cumulative runs per over + wicket dots + scrub guide).
 class _WormPainter extends CustomPainter {
   const _WormPainter({
     required this.series1,
@@ -219,6 +563,10 @@ class _WormPainter extends CustomPainter {
     required this.wicketColor,
     required this.gridColor,
     required this.labelColor,
+    required this.selectedOver,
+    required this.guideColor,
+    required this.surfaceColor,
+    this.progress = 1.0,
   });
 
   final List<({int over, int cumulativeRuns, int wickets})> series1;
@@ -228,22 +576,36 @@ class _WormPainter extends CustomPainter {
   final Color wicketColor;
   final Color gridColor;
   final Color labelColor;
+  final int? selectedOver;
+  final Color guideColor;
+  final Color surfaceColor;
+  final double progress;
 
-  void _drawLabel(Canvas canvas, String text, Offset offset,
-      {TextAlign align = TextAlign.left}) {
+  void _drawLabel(
+    Canvas canvas,
+    String text,
+    Offset offset, {
+    TextAlign align = TextAlign.left,
+    Color? color,
+    FontWeight weight = FontWeight.w500,
+  }) {
     final tp = TextPainter(
       text: TextSpan(
         text: text,
         style: TextStyle(
-          color: labelColor,
+          color: color ?? labelColor,
           fontSize: 10,
-          fontWeight: FontWeight.w500,
+          fontWeight: weight,
         ),
       ),
       textAlign: align,
       textDirection: TextDirection.ltr,
     )..layout();
-    final dx = align == TextAlign.right ? offset.dx - tp.width : offset.dx;
+    final dx = switch (align) {
+      TextAlign.right => offset.dx - tp.width,
+      TextAlign.center => offset.dx - tp.width / 2,
+      _ => offset.dx,
+    };
     tp.paint(canvas, Offset(dx, offset.dy));
   }
 
@@ -253,9 +615,10 @@ class _WormPainter extends CustomPainter {
     if (all.isEmpty) return;
 
     const leftPad = 28.0;
+    const rightPad = 6.0;
     const bottomPad = 18.0;
-    const topPad = 6.0;
-    final chartW = size.width - leftPad;
+    const topPad = 8.0;
+    final chartW = size.width - leftPad - rightPad;
     final chartH = size.height - bottomPad - topPad;
 
     final maxOvers = all.fold<int>(1, (p, e) => e.over > p ? e.over : p);
@@ -270,7 +633,11 @@ class _WormPainter extends CustomPainter {
 
     for (final frac in const [0.0, 0.5, 1.0]) {
       final y = topPad + chartH * (1 - frac);
-      canvas.drawLine(Offset(leftPad, y), Offset(size.width, y), gridPaint);
+      canvas.drawLine(
+        Offset(leftPad, y),
+        Offset(leftPad + chartW, y),
+        gridPaint,
+      );
       _drawLabel(
         canvas,
         '${(maxRuns * frac).round()}',
@@ -279,13 +646,46 @@ class _WormPainter extends CustomPainter {
       );
     }
 
-    _drawLabel(canvas, 'Ov 1', Offset(leftPad, size.height - 13));
-    if (maxOvers > 1) {
+    // Accurate X-axis labels: origin is 0 overs; each over plots at over/maxOvers
+    _drawLabel(canvas, '0', Offset(leftPad, size.height - 13));
+    if (maxOvers <= 5) {
+      for (var ov = 1; ov <= maxOvers; ov++) {
+        final x = leftPad + (ov / maxOvers) * chartW;
+        _drawLabel(
+          canvas,
+          'Ov $ov',
+          Offset(x, size.height - 13),
+          align: ov == maxOvers ? TextAlign.right : TextAlign.center,
+        );
+      }
+    } else {
+      final mid = (maxOvers / 2).round();
+      final midX = leftPad + (mid / maxOvers) * chartW;
+      _drawLabel(
+        canvas,
+        'Ov $mid',
+        Offset(midX, size.height - 13),
+        align: TextAlign.center,
+      );
       _drawLabel(
         canvas,
         'Ov $maxOvers',
-        Offset(size.width, size.height - 13),
+        Offset(leftPad + chartW, size.height - 13),
         align: TextAlign.right,
+      );
+    }
+
+    // Active vertical scrub rule
+    if (selectedOver != null &&
+        selectedOver! >= 1 &&
+        selectedOver! <= maxOvers) {
+      final gx = leftPad + (selectedOver! / maxOvers) * chartW;
+      canvas.drawLine(
+        Offset(gx, topPad),
+        Offset(gx, topPad + chartH),
+        Paint()
+          ..color = guideColor
+          ..strokeWidth = 1.2,
       );
     }
 
@@ -330,29 +730,64 @@ class _WormPainter extends CustomPainter {
       canvas.drawPath(path, linePaint);
 
       for (final p in pts) {
+        final x = leftPad + (p.over / maxOvers) * chartW;
+        final y = topPad + chartH - ((p.cumulativeRuns / maxRuns) * chartH);
         if (p.wickets > 0) {
-          final x = leftPad + (p.over / maxOvers) * chartW;
-          final y = topPad + chartH - ((p.cumulativeRuns / maxRuns) * chartH);
           canvas.drawCircle(
             Offset(x, y),
             5.2,
-            Paint()..color = Colors.white,
+            Paint()..color = surfaceColor,
           );
           canvas.drawCircle(Offset(x, y), 3.4, wktPaint);
+        }
+        if (selectedOver != null && p.over == selectedOver) {
+          canvas.drawCircle(
+            Offset(x, y),
+            7.5,
+            Paint()..color = color.withValues(alpha: 0.22),
+          );
+          canvas.drawCircle(
+            Offset(x, y),
+            4.5,
+            Paint()..color = surfaceColor,
+          );
+          canvas.drawCircle(
+            Offset(x, y),
+            3.2,
+            Paint()..color = color,
+          );
         }
       }
     }
 
+    canvas.save();
+    canvas.clipRect(
+      Rect.fromLTWH(
+        leftPad - 8,
+        0,
+        (chartW + 16) * progress.clamp(0.0, 1.0),
+        size.height,
+      ),
+    );
     drawSeries(series1, color1);
     drawSeries(series2, color2);
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(covariant _WormPainter oldDelegate) =>
-      oldDelegate.series1 != series1 || oldDelegate.series2 != series2;
+      oldDelegate.series1 != series1 ||
+      oldDelegate.series2 != series2 ||
+      oldDelegate.selectedOver != selectedOver ||
+      oldDelegate.progress != progress ||
+      oldDelegate.color1 != color1 ||
+      oldDelegate.color2 != color2 ||
+      oldDelegate.gridColor != gridColor ||
+      oldDelegate.labelColor != labelColor ||
+      oldDelegate.surfaceColor != surfaceColor;
 }
 
-/// Ultra-lightweight CustomPainter Manhattan chart with Y/X axis labels.
+/// Interactive CustomPainter Manhattan chart with bar-centered X-axis labels & selection focus.
 class _ManhattanPainter extends CustomPainter {
   const _ManhattanPainter({
     required this.overs,
@@ -360,6 +795,9 @@ class _ManhattanPainter extends CustomPainter {
     required this.wicketColor,
     required this.gridColor,
     required this.labelColor,
+    required this.valueColor,
+    required this.selectedIndex,
+    this.progress = 1.0,
   });
 
   final List<OverSummary> overs;
@@ -367,22 +805,36 @@ class _ManhattanPainter extends CustomPainter {
   final Color wicketColor;
   final Color gridColor;
   final Color labelColor;
+  final Color valueColor;
+  final int? selectedIndex;
+  final double progress;
 
-  void _drawLabel(Canvas canvas, String text, Offset offset,
-      {TextAlign align = TextAlign.left}) {
+  void _drawLabel(
+    Canvas canvas,
+    String text,
+    Offset offset, {
+    TextAlign align = TextAlign.left,
+    Color? color,
+    FontWeight weight = FontWeight.w500,
+    double fontSize = 10,
+  }) {
     final tp = TextPainter(
       text: TextSpan(
         text: text,
         style: TextStyle(
-          color: labelColor,
-          fontSize: 10,
-          fontWeight: FontWeight.w500,
+          color: color ?? labelColor,
+          fontSize: fontSize,
+          fontWeight: weight,
         ),
       ),
       textAlign: align,
       textDirection: TextDirection.ltr,
     )..layout();
-    final dx = align == TextAlign.right ? offset.dx - tp.width : offset.dx;
+    final dx = switch (align) {
+      TextAlign.right => offset.dx - tp.width,
+      TextAlign.center => offset.dx - tp.width / 2,
+      _ => offset.dx,
+    };
     tp.paint(canvas, Offset(dx, offset.dy));
   }
 
@@ -391,7 +843,7 @@ class _ManhattanPainter extends CustomPainter {
     if (overs.isEmpty) return;
     const leftPad = 24.0;
     const bottomPad = 18.0;
-    const topPad = 12.0;
+    const topPad = 18.0;
     final chartW = size.width - leftPad;
     final chartH = size.height - bottomPad - topPad;
 
@@ -413,46 +865,71 @@ class _ManhattanPainter extends CustomPainter {
         align: TextAlign.right,
       );
     }
-    _drawLabel(
-      canvas,
-      'Ov ${overs.first.overNumber}',
-      Offset(leftPad, size.height - 13),
-    );
-    if (overs.length > 1) {
-      _drawLabel(
-        canvas,
-        'Ov ${overs.last.overNumber}',
-        Offset(size.width, size.height - 13),
-        align: TextAlign.right,
-      );
-    }
 
-    final barPaint = Paint()..color = barColor;
-    final wktPaint = Paint()..color = wicketColor;
     final slotWidth = chartW / overs.length;
-    final barWidth = (slotWidth * 0.56).clamp(4.0, 18.0);
+    final barWidth = (slotWidth * 0.52).clamp(5.0, 28.0);
+    final wktPaint = Paint()..color = wicketColor;
 
     for (var i = 0; i < overs.length; i++) {
       final ov = overs[i];
-      final h = (ov.runsInOver / maxRuns) * chartH;
-      final left = leftPad + i * slotWidth + (slotWidth - barWidth) / 2;
+      final isSelected = selectedIndex == i;
+      final isDimmed = selectedIndex != null && !isSelected;
+      final h = (ov.runsInOver / maxRuns) * chartH * progress.clamp(0.0, 1.0);
+      final cx = leftPad + i * slotWidth + slotWidth / 2;
+      final left = cx - barWidth / 2;
       final top = topPad + chartH - h;
 
+      final barPaint = Paint()
+        ..color = isDimmed ? barColor.withValues(alpha: 0.30) : barColor;
+
       final rect = RRect.fromRectAndCorners(
-        Rect.fromLTWH(left, top, barWidth, h.clamp(2.0, chartH)),
-        topLeft: const Radius.circular(4),
-        topRight: const Radius.circular(4),
+        Rect.fromLTWH(left, top, barWidth, h.clamp(2.5, chartH)),
+        topLeft: const Radius.circular(5),
+        topRight: const Radius.circular(5),
       );
       canvas.drawRRect(rect, barPaint);
+
+      // Show run value above selected bar (or all bars when <= 8 overs)
+      if (isSelected || (selectedIndex == null && overs.length <= 8)) {
+        final labelY = (top - 14 - ov.wicketsInOver * 8).clamp(0.0, topPad + chartH - 14);
+        _drawLabel(
+          canvas,
+          '${ov.runsInOver}',
+          Offset(cx, labelY),
+          align: TextAlign.center,
+          color: isSelected ? valueColor : labelColor,
+          weight: isSelected ? FontWeight.w700 : FontWeight.w600,
+          fontSize: isSelected ? 10.5 : 9.5,
+        );
+      }
 
       for (var w = 0; w < ov.wicketsInOver; w++) {
         canvas.drawCircle(
           Offset(
-            left + barWidth / 2,
+            cx,
             (top - 6 - w * 8).clamp(4.0, topPad + chartH),
           ),
           3.2,
-          wktPaint,
+          isDimmed
+              ? (Paint()..color = wicketColor.withValues(alpha: 0.35))
+              : wktPaint,
+        );
+      }
+
+      // Bar-centered X-axis labels
+      final showAxisLabel = overs.length <= 6 ||
+          i == 0 ||
+          i == overs.length - 1 ||
+          i == (overs.length ~/ 2) ||
+          isSelected;
+      if (showAxisLabel) {
+        _drawLabel(
+          canvas,
+          'Ov ${ov.overNumber}',
+          Offset(cx, size.height - 13),
+          align: TextAlign.center,
+          color: isSelected ? valueColor : labelColor,
+          weight: isSelected ? FontWeight.w700 : FontWeight.w500,
         );
       }
     }
@@ -460,5 +937,12 @@ class _ManhattanPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ManhattanPainter oldDelegate) =>
-      oldDelegate.overs != overs;
+      oldDelegate.overs != overs ||
+      oldDelegate.selectedIndex != selectedIndex ||
+      oldDelegate.progress != progress ||
+      oldDelegate.barColor != barColor ||
+      oldDelegate.wicketColor != wicketColor ||
+      oldDelegate.gridColor != gridColor ||
+      oldDelegate.labelColor != labelColor ||
+      oldDelegate.valueColor != valueColor;
 }

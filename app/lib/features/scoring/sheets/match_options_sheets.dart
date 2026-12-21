@@ -303,8 +303,8 @@ Future<bool> confirmAbandonMatchDialog(BuildContext context) async {
         ),
         FilledButton(
           style: FilledButton.styleFrom(
-            backgroundColor: context.crease.wicketRed,
-            foregroundColor: Colors.white,
+            backgroundColor: ctx.crease.wicketRed,
+            foregroundColor: ctx.crease.onWicketRed,
           ),
           onPressed: () => Navigator.pop(ctx, true),
           child: const Text('Abandon match'),

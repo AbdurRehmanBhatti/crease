@@ -660,19 +660,20 @@ class _DatePill extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.crease;
     final hasValue = value != null;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(CreaseRadius.control),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-        decoration: BoxDecoration(
-          color: c.surfaceGlass,
-          borderRadius: BorderRadius.circular(CreaseRadius.control),
-          border: Border.all(
-            color: hasValue ? c.pitchGreen.withValues(alpha: 0.45) : c.hairline,
-          ),
+    return Material(
+      color: c.surfaceGlass,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(CreaseRadius.control),
+        side: BorderSide(
+          color: hasValue ? c.pitchGreen.withValues(alpha: 0.45) : c.hairline,
         ),
-        child: Row(
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          child: Row(
           children: [
             Icon(
               Icons.calendar_today_outlined,
@@ -705,6 +706,7 @@ class _DatePill extends StatelessWidget {
                 ),
               ),
           ],
+          ),
         ),
       ),
     );

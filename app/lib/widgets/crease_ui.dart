@@ -419,8 +419,8 @@ class CreaseTournamentBadge extends StatelessWidget {
     final Color bg;
     final Color fg;
     if (hasChampion) {
-      bg = isDark ? const Color(0xFF2E2616) : const Color(0xFFF6EFE0);
-      fg = isDark ? const Color(0xFFE5BA5C) : const Color(0xFF9A6B16);
+      bg = c.milestoneGoldSoft;
+      fg = c.milestoneGold;
     } else {
       bg = c.pitchGreenSoft;
       fg = c.pitchGreen;
@@ -447,7 +447,8 @@ class CreaseTournamentBadge extends StatelessWidget {
   }
 }
 
-/// Consistent segmented control used across Stats, Scorecard, and Profile.
+/// Consistent segmented control with a physical gliding thumb pill used across
+/// Stats, Scorecard, Team Hub, Edit Ball, and Profile.
 class CreaseSegmentedControl<T> extends StatelessWidget {
   const CreaseSegmentedControl({
     super.key,
@@ -464,6 +465,11 @@ class CreaseSegmentedControl<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.crease;
     final disableAnim = MediaQuery.disableAnimationsOf(context);
+    final count = items.length;
+    final selectedIdx = items.indexWhere((e) => e.value == selected);
+    final safeIdx = selectedIdx < 0 ? 0 : selectedIdx;
+    final alignX = count <= 1 ? 0.0 : -1.0 + (2.0 * safeIdx / (count - 1));
+
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
@@ -471,71 +477,98 @@ class CreaseSegmentedControl<T> extends StatelessWidget {
         borderRadius: BorderRadius.circular(CreaseRadius.control),
         border: Border.all(color: c.hairlineSubtle, width: 1),
       ),
-      child: Row(
+      child: Stack(
         children: [
-          for (final item in items)
-            Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onChanged(item.value),
-                child: AnimatedContainer(
-                  duration: disableAnim
-                      ? Duration.zero
-                      : const Duration(milliseconds: 170),
-                  curve: Curves.easeOutCubic,
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 9,
-                    horizontal: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: selected == item.value
-                        ? c.surfaceGlass
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(CreaseRadius.badge + 1),
-                    boxShadow: selected == item.value
-                        ? [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.06),
-                              blurRadius: 6,
-                              offset: const Offset(0, 1),
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (item.icon != null) ...[
-                        Icon(
-                          item.icon,
-                          size: 15,
-                          color: selected == item.value
-                              ? c.inkPrimary
-                              : c.inkSecondary,
+          if (count > 0)
+            Positioned.fill(
+              child: AnimatedAlign(
+                duration: disableAnim
+                    ? Duration.zero
+                    : const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment(alignX, 0),
+                child: FractionallySizedBox(
+                  widthFactor: 1 / count,
+                  heightFactor: 1,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: c.surfaceGlass,
+                      borderRadius:
+                          BorderRadius.circular(CreaseRadius.badge + 1),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.08),
+                          blurRadius: 6,
+                          offset: const Offset(0, 1),
                         ),
-                        const SizedBox(width: 5),
                       ],
-                      Flexible(
-                        child: Text(
-                          item.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                                fontSize: 12.5,
-                                color: selected == item.value
-                                    ? c.inkPrimary
-                                    : c.inkSecondary,
-                                fontWeight: selected == item.value
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                              ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
+          Row(
+            children: [
+              for (final item in items)
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      if (item.value != selected) {
+                        HapticFeedback.selectionClick();
+                        onChanged(item.value);
+                      }
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 9,
+                        horizontal: 6,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (item.icon != null) ...[
+                            Icon(
+                              item.icon,
+                              size: 15,
+                              color: selected == item.value
+                                  ? c.inkPrimary
+                                  : c.inkSecondary,
+                            ),
+                            const SizedBox(width: 5),
+                          ],
+                          Flexible(
+                            child: AnimatedDefaultTextStyle(
+                              duration: disableAnim
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 160),
+                              style: Theme.of(context)
+                                      .textTheme
+                                      .labelMedium
+                                      ?.copyWith(
+                                        fontSize: 12.5,
+                                        color: selected == item.value
+                                            ? c.inkPrimary
+                                            : c.inkSecondary,
+                                        fontWeight: selected == item.value
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                      ) ??
+                                  const TextStyle(fontSize: 12.5),
+                              child: Text(
+                                item.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     );
@@ -802,14 +835,17 @@ Future<T?> showCreaseActionSheet<T>(
                   border: Border.all(color: c.hairlineSubtle),
                 ),
                 clipBehavior: Clip.antiAlias,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (var i = 0; i < items.length; i++) ...[
-                      if (i > 0) Divider(height: 1, color: c.hairlineSubtle),
-                      _CreaseActionRow<T>(item: items[i]),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < items.length; i++) ...[
+                        if (i > 0) Divider(height: 1, color: c.hairlineSubtle),
+                        _CreaseActionRow<T>(item: items[i]),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ],
@@ -895,6 +931,7 @@ class CreaseMenuButton<T> extends StatelessWidget {
     this.tooltip = 'More options',
     this.icon = Icons.more_vert_rounded,
     this.iconSize = 20,
+    this.iconColor,
     this.compact = false,
   });
 
@@ -904,6 +941,7 @@ class CreaseMenuButton<T> extends StatelessWidget {
   final String tooltip;
   final IconData icon;
   final double iconSize;
+  final Color? iconColor;
   final bool compact;
 
   @override
@@ -913,7 +951,7 @@ class CreaseMenuButton<T> extends StatelessWidget {
       tooltip: tooltip,
       padding: compact ? EdgeInsets.zero : null,
       constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-      icon: Icon(icon, size: iconSize, color: c.inkSecondary),
+      icon: Icon(icon, size: iconSize, color: iconColor ?? c.inkSecondary),
       onPressed: () async {
         HapticFeedback.selectionClick();
         final picked = await showCreaseActionSheet<T>(
@@ -1016,4 +1054,179 @@ Future<T?> showCreaseOptionPicker<T>(
       );
     },
   );
+}
+
+/// Unified bottom sheet explaining the exact deterministic `StatsEngine` MVP
+/// point weights, shared across Match Center Overview and Team Stats.
+Future<void> showCreaseMvpFormulaSheet(BuildContext context) {
+  final c = context.crease;
+  HapticFeedback.selectionClick();
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) => Container(
+      decoration: BoxDecoration(
+        color: c.surfaceSheet,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(CreaseRadius.sheet),
+        ),
+        border: Border(top: BorderSide(color: c.hairline)),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const CreaseSheetHeader(
+                title: 'How MVP points work',
+                subtitle: 'Derived directly from ball-by-ball match events.',
+              ),
+              const SizedBox(height: 12),
+              for (final item in [
+                ('1 run scored', '+1 pt', c.pitchGreen),
+                ('Four (4)', '+1 bonus', c.pitchGreen),
+                ('Six (6)', '+2 bonus', c.pitchGreen),
+                ('Half-century (50+)', '+10 bonus', c.milestoneGold),
+                ('Century (100+)', '+25 bonus', c.milestoneGold),
+                ('Wicket taken', '+20 pts', c.wicketRed),
+                ('Maiden over', '+10 pts', c.pitchGreen),
+                ('Catch / Stumping / Run-out', '+8 pts', c.inkPrimary),
+              ])
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          item.$1,
+                          style: Theme.of(ctx).textTheme.bodyMedium,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        item.$2,
+                        style: creaseNumeralStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: item.$3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 14),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Got it'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Crisp, GPU-light horizontal slide + fade route transition replacing stock
+/// Android jumps on primary drill-downs. Respects Remove Animations.
+class CreasePageRoute<T> extends PageRouteBuilder<T> {
+  CreasePageRoute({required WidgetBuilder builder})
+      : super(
+          transitionDuration: const Duration(milliseconds: 240),
+          reverseTransitionDuration: const Duration(milliseconds: 200),
+          pageBuilder: (context, animation, secondaryAnimation) =>
+              builder(context),
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            if (MediaQuery.disableAnimationsOf(context)) return child;
+            final curved = CurvedAnimation(
+              parent: animation,
+              curve: Curves.easeOutCubic,
+              reverseCurve: Curves.easeInCubic,
+            );
+            final slide = Tween<Offset>(
+              begin: const Offset(0.07, 0),
+              end: Offset.zero,
+            ).animate(curved);
+            return FadeTransition(
+              opacity: curved,
+              child: SlideTransition(
+                position: slide,
+                child: child,
+              ),
+            );
+          },
+        );
+}
+
+/// Smooth numeric count-up text widget for hero points, percentages, and
+/// summary counters. Renders instantaneously when reduced motion is enabled.
+class CreaseCountUpText extends StatelessWidget {
+  const CreaseCountUpText({
+    super.key,
+    required this.value,
+    this.prefix = '',
+    this.suffix = '',
+    this.style,
+    this.duration = const Duration(milliseconds: 340),
+  });
+
+  final int value;
+  final String prefix;
+  final String suffix;
+  final TextStyle? style;
+  final Duration duration;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return Text('$prefix$value$suffix', style: style);
+    }
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: value.toDouble()),
+      duration: duration,
+      curve: Curves.easeOutCubic,
+      builder: (_, v, _) => Text('$prefix${v.round()}$suffix', style: style),
+    );
+  }
+}
+
+/// Light, capped staggered fade-and-rise entrance for list cards (`<= 180ms`
+/// stagger cap so scrolling never feels delayed).
+class CreaseStaggerItem extends StatelessWidget {
+  const CreaseStaggerItem({
+    super.key,
+    required this.index,
+    required this.child,
+  });
+
+  final int index;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    final clamped = index.clamp(0, 4);
+    final delayMs = clamped * 45;
+    final totalMs = 220 + delayMs;
+    final startFrac = delayMs / totalMs;
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: Duration(milliseconds: totalMs),
+      curve: Interval(startFrac, 1.0, curve: Curves.easeOutCubic),
+      builder: (_, t, c) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, (1 - t) * 10),
+          child: c,
+        ),
+      ),
+      child: child,
+    );
+  }
 }

@@ -485,7 +485,7 @@ Future<String?> showCreaseAuthSheet(
                         FilledButton(
                           style: FilledButton.styleFrom(
                             backgroundColor: c.pitchGreen,
-                            foregroundColor: Colors.white,
+                            foregroundColor: c.onPitchGreen,
                             minimumSize: const Size.fromHeight(48),
                           ),
                           onPressed: isBusy ? null : submitEmail,

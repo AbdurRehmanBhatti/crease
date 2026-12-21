@@ -405,7 +405,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final summaries = await _ensureAllSummariesLoaded();
     if (!mounted) return;
     await Navigator.of(context).push(
-      MaterialPageRoute(
+      CreasePageRoute(
         builder: (_) => TeamDetailScreen(
           teamName: team.name,
           savedProfile: team,
@@ -434,7 +434,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ];
     });
     await Navigator.of(context).push(
-      MaterialPageRoute(
+      CreasePageRoute(
         builder: (_) => TournamentDetailScreen(tournamentId: tournament.id),
       ),
     );
@@ -457,7 +457,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     if (!mounted) return;
     await Navigator.of(context).push(
-      MaterialPageRoute(
+      CreasePageRoute(
         builder: (_) => config.isScheduled
             ? ScorecardScreen(matchId: config.id)
             : ScoringScreen(matchId: config.id),
@@ -468,14 +468,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _openMatch(String matchId) async {
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => ScoringScreen(matchId: matchId)),
+      CreasePageRoute(builder: (_) => ScoringScreen(matchId: matchId)),
     );
     _refreshSingleMatch(matchId);
   }
 
   Future<void> _openScorecard(String matchId) async {
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => ScorecardScreen(matchId: matchId)),
+      CreasePageRoute(builder: (_) => ScorecardScreen(matchId: matchId)),
     );
     _refreshSingleMatch(matchId);
   }
@@ -523,7 +523,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _openSearch() async {
     await Navigator.of(context).push(
-      MaterialPageRoute(
+      CreasePageRoute(
         builder: (_) => SearchScreen(
           localMatchSummaries: _allSummariesCache,
           onSummariesLoaded: (summaries) {
@@ -547,7 +547,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     } catch (_) {}
 
     await Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const ProfileScreen()),
+      CreasePageRoute(builder: (_) => const ProfileScreen()),
     );
     if (!mounted) return;
 
@@ -887,16 +887,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               sliver: SliverList.separated(
                 itemCount: _liveSummaries.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (context, index) => HomeMatchScoreCard(
-                  match: _liveSummaries[index],
-                  onTap: () => _openMatch(_liveSummaries[index].config.id),
-                  onOpenScoring: () =>
-                      _openMatch(_liveSummaries[index].config.id),
-                  onOpenScorecard: () =>
-                      _openScorecard(_liveSummaries[index].config.id),
-                  onToggleVisibility: () =>
-                      _toggleMatchVisibility(_liveSummaries[index]),
-                  onDelete: () => _confirmDeleteMatch(_liveSummaries[index]),
+                itemBuilder: (context, index) => CreaseStaggerItem(
+                  index: index,
+                  child: HomeMatchScoreCard(
+                    match: _liveSummaries[index],
+                    onTap: () => _openMatch(_liveSummaries[index].config.id),
+                    onOpenScoring: () =>
+                        _openMatch(_liveSummaries[index].config.id),
+                    onOpenScorecard: () =>
+                        _openScorecard(_liveSummaries[index].config.id),
+                    onToggleVisibility: () =>
+                        _toggleMatchVisibility(_liveSummaries[index]),
+                    onDelete: () => _confirmDeleteMatch(_liveSummaries[index]),
+                  ),
                 ),
               ),
             ),
@@ -913,7 +916,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               context,
               title: 'Upcoming',
               trailingCount: isCapped
-                  ? 'Â· ${_upcomingSummaries.length} of $totalUpcoming'
+                  ? '· ${_upcomingSummaries.length} of $totalUpcoming'
                   : null,
               showJoinScorer: _liveSummaries.isEmpty,
             ),
@@ -1031,16 +1034,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               sliver: SliverList.separated(
                 itemCount: _liveSummaries.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (context, index) => HomeMatchScoreCard(
-                  match: _liveSummaries[index],
-                  onTap: () => _openMatch(_liveSummaries[index].config.id),
-                  onOpenScoring: () =>
-                      _openMatch(_liveSummaries[index].config.id),
-                  onOpenScorecard: () =>
-                      _openScorecard(_liveSummaries[index].config.id),
-                  onToggleVisibility: () =>
-                      _toggleMatchVisibility(_liveSummaries[index]),
-                  onDelete: () => _confirmDeleteMatch(_liveSummaries[index]),
+                itemBuilder: (context, index) => CreaseStaggerItem(
+                  index: index,
+                  child: HomeMatchScoreCard(
+                    match: _liveSummaries[index],
+                    onTap: () => _openMatch(_liveSummaries[index].config.id),
+                    onOpenScoring: () =>
+                        _openMatch(_liveSummaries[index].config.id),
+                    onOpenScorecard: () =>
+                        _openScorecard(_liveSummaries[index].config.id),
+                    onToggleVisibility: () =>
+                        _toggleMatchVisibility(_liveSummaries[index]),
+                    onDelete: () => _confirmDeleteMatch(_liveSummaries[index]),
+                  ),
                 ),
               ),
             ),
@@ -1066,7 +1072,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             _buildSectionHeader(
               context,
               title: 'Upcoming',
-              trailingCount: 'Â· ${_upcomingSummaries.length}',
+              trailingCount: '· ${_upcomingSummaries.length}',
               showJoinScorer: true,
             ),
           );
@@ -1115,7 +1121,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             _buildSectionHeader(
               context,
               title: 'Completed',
-              trailingCount: 'Â· $totalCompleted',
+              trailingCount: '· $totalCompleted',
             ),
           );
           slivers.addAll(
@@ -1149,22 +1155,42 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final tournamentMatches =
         _tournamentDerivedMatches ?? const <DerivedMatchState>[];
 
+    final disableAnim = MediaQuery.disableAnimationsOf(context);
+
     return Scaffold(
       backgroundColor: c.ground,
       body: SafeArea(
-        child: _navIndex == 1
-            ? LiveTabView(
-                headerSliver: _headerSliver(),
-                onLiveCountChanged: (count) {
-                  if (!mounted || count == _publicLiveCount) return;
-                  setState(() => _publicLiveCount = count);
-                },
-                onStartMatch: () {
-                  setState(() => _navIndex = 0);
-                  _createQuickMatch();
-                },
-              )
-            : RefreshIndicator(
+        child: AnimatedSwitcher(
+          duration:
+              disableAnim ? Duration.zero : const Duration(milliseconds: 190),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) {
+            if (disableAnim) return child;
+            final slide = Tween<Offset>(
+              begin: const Offset(0, 0.018),
+              end: Offset.zero,
+            ).animate(animation);
+            return FadeTransition(
+              opacity: animation,
+              child: SlideTransition(position: slide, child: child),
+            );
+          },
+          child: KeyedSubtree(
+            key: ValueKey('home-tab-$_navIndex'),
+            child: _navIndex == 1
+                ? LiveTabView(
+                    headerSliver: _headerSliver(),
+                    onLiveCountChanged: (count) {
+                      if (!mounted || count == _publicLiveCount) return;
+                      setState(() => _publicLiveCount = count);
+                    },
+                    onStartMatch: () {
+                      setState(() => _navIndex = 0);
+                      _createQuickMatch();
+                    },
+                  )
+                : RefreshIndicator(
                 color: c.pitchGreen,
                 backgroundColor: c.surfaceGlass,
                 onRefresh: _refreshAndSync,
@@ -1250,7 +1276,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   onCreateTournament: _createTournament,
                   onOpenTournament: (t) async {
                     await Navigator.of(context).push(
-                      MaterialPageRoute(
+                      CreasePageRoute(
                         builder: (_) =>
                             TournamentDetailScreen(tournamentId: t.id),
                       ),
@@ -1260,6 +1286,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ),
             ],
           ),
+        ),
+        ),
         ),
       ),
       floatingActionButton: (!_loading &&

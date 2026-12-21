@@ -101,6 +101,9 @@ class ScorecardInningsTab extends StatelessWidget {
                         _ScorecardDataRow(
                           label: b.isOut ? b.name : '${b.name} *',
                           isHighlight: !b.isOut,
+                          milestoneTag: b.runs >= 100
+                              ? '100'
+                              : (b.runs >= 50 ? '50' : null),
                           values: [
                             '${b.runs}',
                             '${b.balls}',
@@ -154,6 +157,7 @@ class ScorecardInningsTab extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     child: _ScorecardDataRow(
                       label: bw.name,
+                      milestoneTag: bw.wickets >= 5 ? '5W' : null,
                       values: [
                         bw.oversText,
                         '${bw.maidens}',
@@ -325,44 +329,51 @@ class _PartnershipContributionRow extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: FractionallySizedBox(
-                    widthFactor: ratioA,
-                    child: Container(
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: c.pitchGreen,
-                        borderRadius: const BorderRadius.horizontal(
-                          left: Radius.circular(2),
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0.0, end: 1.0),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 360),
+            curve: Curves.easeOutCubic,
+            builder: (_, progress, _) => Row(
+              children: [
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: FractionallySizedBox(
+                      widthFactor: (ratioA * progress).clamp(0.0, 1.0),
+                      child: Container(
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: c.pitchGreen,
+                          borderRadius: const BorderRadius.horizontal(
+                            left: Radius.circular(2),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 2),
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: FractionallySizedBox(
-                    widthFactor: ratioB,
-                    child: Container(
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: c.chartSecondary,
-                        borderRadius: const BorderRadius.horizontal(
-                          right: Radius.circular(2),
+                const SizedBox(width: 2),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(
+                      widthFactor: (ratioB * progress).clamp(0.0, 1.0),
+                      child: Container(
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: c.chartSecondary,
+                          borderRadius: const BorderRadius.horizontal(
+                            right: Radius.circular(2),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -380,14 +391,14 @@ class _ScorecardHeaderRow extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          flex: 4,
+          flex: 14,
           child: Text(col0, style: Theme.of(context).textTheme.labelMedium),
         ),
-        for (final col in cols)
+        for (var i = 0; i < cols.length; i++)
           Expanded(
-            flex: 1,
+            flex: i == cols.length - 1 ? 6 : 4,
             child: Text(
-              col,
+              cols[i],
               textAlign: TextAlign.right,
               style: Theme.of(context).textTheme.labelMedium,
             ),
@@ -402,11 +413,13 @@ class _ScorecardDataRow extends StatelessWidget {
     required this.label,
     required this.values,
     this.isHighlight = false,
+    this.milestoneTag,
   });
 
   final String label;
   final List<String> values;
   final bool isHighlight;
+  final String? milestoneTag;
 
   @override
   Widget build(BuildContext context) {
@@ -414,19 +427,50 @@ class _ScorecardDataRow extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          flex: 4,
-          child: Text(
-            label,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  fontWeight: isHighlight ? FontWeight.w600 : FontWeight.w400,
-                  color: isHighlight ? c.pitchGreen : c.inkPrimary,
+          flex: 14,
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        fontWeight:
+                            isHighlight ? FontWeight.w600 : FontWeight.w400,
+                        color: isHighlight ? c.pitchGreen : c.inkPrimary,
+                      ),
                 ),
+              ),
+              if (milestoneTag != null) ...[
+                const SizedBox(width: 5),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.milestoneGoldSoft,
+                    borderRadius: BorderRadius.circular(5),
+                    border: Border.all(
+                      color: c.milestoneGold.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Text(
+                    milestoneTag!,
+                    style: creaseNumeralStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      color: c.milestoneGold,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
         for (var i = 0; i < values.length; i++)
           Expanded(
-            flex: 1,
+            flex: i == values.length - 1 ? 6 : 4,
             child: Text(
               values[i],
               textAlign: TextAlign.right,

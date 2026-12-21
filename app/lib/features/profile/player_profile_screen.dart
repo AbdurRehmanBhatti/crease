@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../data/local_event_store.dart';
 import '../../domain/models.dart';
@@ -7,6 +8,7 @@ import '../../theme/crease_theme.dart';
 import '../../widgets/crease_ui.dart';
 import '../../widgets/glass_surface.dart';
 import '../scorecard/scorecard_screen.dart';
+import '../teams/teams_tab_view.dart';
 import 'player_career_poster.dart';
 import 'widgets/player_matches_tab.dart';
 
@@ -249,7 +251,11 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                         if (widget.role != null && widget.role!.isNotEmpty)
                           _MetaPill(label: widget.role!),
                         for (final team in _teams.take(3))
-                          _MetaPill(label: team, accent: true),
+                          _MetaPill(
+                            label: team,
+                            accent: true,
+                            onTap: () => _openTeam(team),
+                          ),
                         if (s != null)
                           _MetaPill(
                             label:
@@ -331,6 +337,12 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                   for (var i = 0; i < 5; i++)
                     i < recent.length ? (recent[i].batLabel ?? '—') : '—',
                 ],
+                onTaps: [
+                  for (var i = 0; i < 5; i++)
+                    (i < recent.length && recent[i].batLabel != null)
+                        ? () => _openMatchScorecard(recent[i].match.config.id)
+                        : null,
+                ],
                 accentColor: c.pitchGreen,
               ),
               const SizedBox(height: 10),
@@ -339,6 +351,12 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                 values: [
                   for (var i = 0; i < 5; i++)
                     i < recent.length ? (recent[i].bowlLabel ?? '—') : '—',
+                ],
+                onTaps: [
+                  for (var i = 0; i < 5; i++)
+                    (i < recent.length && recent[i].bowlLabel != null)
+                        ? () => _openMatchScorecard(recent[i].match.config.id)
+                        : null,
                 ],
                 accentColor: c.inkPrimary,
               ),
@@ -697,6 +715,35 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
     );
   }
 
+  void _openMatchScorecard(String matchId) {
+    HapticFeedback.selectionClick();
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ScorecardScreen(matchId: matchId),
+      ),
+    );
+  }
+
+  Future<void> _openTeam(String teamName) async {
+    HapticFeedback.selectionClick();
+    final allTeams = await LocalEventStore.instance.listTeams();
+    final lower = teamName.trim().toLowerCase();
+    final saved = allTeams
+        .where((t) => t.name.trim().toLowerCase() == lower)
+        .firstOrNull;
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => TeamDetailScreen(
+          teamName: teamName,
+          savedProfile: saved,
+          initialRoster: saved?.players ?? const [],
+          matches: widget.matches ?? const [],
+        ),
+      ),
+    );
+  }
+
   Widget _buildMatchesTab(BuildContext context, PlayerFullProfile data) {
     return PlayerMatchesTab(
       playerName: widget.playerName,
@@ -711,27 +758,53 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
 }
 
 class _MetaPill extends StatelessWidget {
-  const _MetaPill({required this.label, this.accent = false});
+  const _MetaPill({
+    required this.label,
+    this.accent = false,
+    this.onTap,
+  });
+
   final String label;
   final bool accent;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    final pill = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
         color: accent ? c.pitchGreenSoft : c.pillMutedBg,
         borderRadius: BorderRadius.circular(CreaseRadius.badge),
       ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              fontSize: 11,
-              color: accent ? c.pitchGreen : c.inkPrimary,
-              fontWeight: FontWeight.w600,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  fontSize: 11,
+                  color: accent ? c.pitchGreen : c.inkPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
+          if (onTap != null) ...[
+            const SizedBox(width: 2),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 13,
+              color: accent ? c.pitchGreen : c.inkSecondary,
             ),
+          ],
+        ],
       ),
+    );
+    if (onTap == null) return pill;
+    return CreasePressable(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(CreaseRadius.badge),
+      scale: 0.94,
+      child: pill,
     );
   }
 }
@@ -783,11 +856,13 @@ class _FormRow extends StatelessWidget {
     required this.label,
     required this.values,
     required this.accentColor,
+    this.onTaps = const [],
   });
 
   final String label;
   final List<String> values;
   final Color accentColor;
+  final List<VoidCallback?> onTaps;
 
   @override
   Widget build(BuildContext context) {
@@ -807,29 +882,44 @@ class _FormRow extends StatelessWidget {
         for (var i = 0; i < values.length; i++) ...[
           if (i > 0) const SizedBox(width: 6),
           Expanded(
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 36),
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: values[i] == '—' ? c.surfaceKey : c.pillMutedBg,
-                borderRadius: BorderRadius.circular(CreaseRadius.control - 2),
-                border: Border.all(
-                  color: values[i] == '—'
-                      ? c.hairlineSubtle
-                      : accentColor.withValues(alpha: 0.35),
-                ),
-              ),
-              child: Text(
-                values[i],
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: creaseNumeralStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                  color: values[i] == '—' ? c.inkSecondary : accentColor,
-                ),
-              ),
+            child: Builder(
+              builder: (context) {
+                final tap = i < onTaps.length ? onTaps[i] : null;
+                final box = Container(
+                  constraints: const BoxConstraints(minHeight: 38),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: values[i] == '—' ? c.surfaceKey : c.pillMutedBg,
+                    borderRadius:
+                        BorderRadius.circular(CreaseRadius.control - 2),
+                    border: Border.all(
+                      color: values[i] == '—'
+                          ? c.hairlineSubtle
+                          : accentColor.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Text(
+                    values[i],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: creaseNumeralStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: values[i] == '—' ? c.inkSecondary : accentColor,
+                    ),
+                  ),
+                );
+                if (tap == null) return box;
+                return CreasePressable(
+                  onTap: tap,
+                  borderRadius:
+                      BorderRadius.circular(CreaseRadius.control - 2),
+                  scale: 0.94,
+                  child: box,
+                );
+              },
             ),
           ),
         ],

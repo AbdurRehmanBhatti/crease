@@ -457,8 +457,9 @@ Future<
                             selected: teamA == team,
                             selectedColor: c.pitchGreen,
                             labelStyle: TextStyle(
-                              color:
-                                  teamA == team ? Colors.white : c.inkPrimary,
+                              color: teamA == team
+                                  ? c.onPitchGreen
+                                  : c.inkPrimary,
                               fontWeight: teamA == team
                                   ? FontWeight.w600
                                   : FontWeight.w500,
@@ -489,8 +490,9 @@ Future<
                             selected: teamB == team,
                             selectedColor: c.pitchGreen,
                             labelStyle: TextStyle(
-                              color:
-                                  teamB == team ? Colors.white : c.inkPrimary,
+                              color: teamB == team
+                                  ? c.onPitchGreen
+                                  : c.inkPrimary,
                               fontWeight: teamB == team
                                   ? FontWeight.w600
                                   : FontWeight.w500,

@@ -172,74 +172,83 @@ class LiveCreaseCard extends StatelessWidget {
               onTap: onSelectNextBowler,
             )
           else
-            InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: onSelectNextBowler,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              bowler.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodyMedium
-                                  ?.copyWith(
-                                    color: c.inkPrimary,
-                                    fontWeight: FontWeight.w600,
+            Semantics(
+              button: true,
+              label: 'Change bowler, currently ${bowler.name}',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: onSelectNextBowler,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 42),
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  bowler.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodyMedium
+                                      ?.copyWith(
+                                        color: c.inkPrimary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.swap_horiz_rounded,
+                                size: 14,
+                                color: c.inkSecondary,
+                              ),
+                              if (maxOversPerBowler != null &&
+                                  bowler.legalBalls >=
+                                      maxOversPerBowler! * 6) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                    vertical: 1.5,
                                   ),
-                            ),
+                                  decoration: BoxDecoration(
+                                    color: c.wicketRedSoft,
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                  child: Text(
+                                    'Max ${maxOversPerBowler}ov',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelMedium
+                                        ?.copyWith(
+                                          color: c.wicketRed,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
-                          const SizedBox(width: 4),
-                          Icon(
-                            Icons.swap_horiz_rounded,
-                            size: 14,
-                            color: c.inkSecondary.withValues(alpha: 0.7),
-                          ),
-                          if (maxOversPerBowler != null &&
-                              bowler.legalBalls >= maxOversPerBowler! * 6) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 5,
-                                vertical: 1.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: c.wicketRedSoft,
-                                borderRadius: BorderRadius.circular(5),
-                              ),
-                              child: Text(
-                                'Max ${maxOversPerBowler}ov',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .labelMedium
-                                    ?.copyWith(
-                                      color: c.wicketRed,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
+                        ),
+                        _NumCell(bowler.oversText, width: 32),
+                        _NumCell('${bowler.maidens}', width: 26, muted: true),
+                        _NumCell('${bowler.runsConceded}', width: 30),
+                        _NumCell('${bowler.wickets}', width: 26, bold: true),
+                        _NumCell(
+                          bowler.economy.toStringAsFixed(1),
+                          width: 44,
+                          muted: true,
+                        ),
+                      ],
                     ),
-                    _NumCell(bowler.oversText, width: 32),
-                    _NumCell('${bowler.maidens}', width: 26, muted: true),
-                    _NumCell('${bowler.runsConceded}', width: 30),
-                    _NumCell('${bowler.wickets}', width: 26, bold: true),
-                    _NumCell(
-                      bowler.economy.toStringAsFixed(1),
-                      width: 44,
-                      muted: true,
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -263,15 +272,21 @@ class _BatterTableRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
-    return Material(
-      color: isStriker ? c.surfaceKey : Colors.transparent,
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
+    return Semantics(
+      button: true,
+      label:
+          '${isStriker ? 'Striker' : 'Non-striker'} ${batter.name}, ${batter.runs} runs off ${batter.balls} balls. Tap to swap strike.',
+      child: Material(
+        color: isStriker ? c.surfaceKey : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(4, 7, 6, 7),
-          child: Row(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 42),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 7, 6, 7),
+              child: Row(
             children: [
               Container(
                 width: 3,
@@ -318,9 +333,11 @@ class _BatterTableRow extends StatelessWidget {
                 muted: true,
               ),
             ],
+            ),
           ),
         ),
       ),
+    ),
     );
   }
 }

@@ -11,8 +11,10 @@ import '../../theme/crease_theme.dart';
 import '../../widgets/crease_ui.dart';
 import '../scorecard/match_schedule_poster.dart';
 import '../scorecard/pre_match_view.dart';
+import '../profile/player_profile_screen.dart';
 import '../scorecard/scorecard_screen.dart';
 import '../scoring/scoring_screen.dart';
+import '../teams/teams_tab_view.dart';
 import 'sheets/tournament_sheets.dart';
 import 'tournament_poster.dart';
 import 'widgets/tournament_fixtures_tab.dart';
@@ -466,24 +468,25 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
               required VoidCallback? onClear,
             }) {
               final hasValue = value != null;
-              return InkWell(
-                onTap: onTap,
-                borderRadius: BorderRadius.circular(CreaseRadius.control),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 11,
+              return Material(
+                color: c.surfaceKey,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(CreaseRadius.control),
+                  side: BorderSide(
+                    color: hasValue
+                        ? c.pitchGreen.withValues(alpha: 0.45)
+                        : c.hairline,
                   ),
-                  decoration: BoxDecoration(
-                    color: c.surfaceKey,
-                    borderRadius: BorderRadius.circular(CreaseRadius.control),
-                    border: Border.all(
-                      color: hasValue
-                          ? c.pitchGreen.withValues(alpha: 0.45)
-                          : c.hairline,
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onTap,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 11,
                     ),
-                  ),
-                  child: Row(
+                    child: Row(
                     children: [
                       Icon(
                         Icons.calendar_today_outlined,
@@ -519,6 +522,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                           ),
                         ),
                     ],
+                    ),
                   ),
                 ),
               );
@@ -936,6 +940,51 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
     return null;
   }
 
+  Future<void> _openTeamByName(Tournament t, String teamName) async {
+    HapticFeedback.selectionClick();
+    final entry = t.entryForName(teamName);
+    final teamId = entry?.teamId;
+    var saved = (teamId != null && teamId.isNotEmpty)
+        ? await LocalEventStore.instance.getTeam(teamId)
+        : null;
+    if (saved == null) {
+      final allTeams = await LocalEventStore.instance.listTeams();
+      final lower = teamName.trim().toLowerCase();
+      for (final tp in allTeams) {
+        if (tp.name.trim().toLowerCase() == lower) {
+          saved = tp;
+          break;
+        }
+      }
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => TeamDetailScreen(
+          teamName: teamName,
+          savedProfile: saved,
+          initialRoster: saved?.players ?? const [],
+          matches: _matches,
+          readOnlyPublic: _readOnly,
+        ),
+      ),
+    );
+    if (mounted) _load();
+  }
+
+  void _openTournamentMvp(PlayerCareerStats mvp) {
+    HapticFeedback.selectionClick();
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PlayerProfileScreen(
+          playerName: mvp.name,
+          playerId: mvp.playerId.isNotEmpty ? mvp.playerId : null,
+          matches: _matches,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
@@ -1102,6 +1151,10 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                           onAddTeams: _openAddTeamSheet,
                           onTapFixture: _handleTapFixture,
                           onUnlockKnockoutsEarly: _confirmUnlockKnockoutsEarly,
+                          onTapTeam: (row) => _openTeamByName(t, row.teamName),
+                          onTapMvp: tournamentMvp != null
+                              ? () => _openTournamentMvp(tournamentMvp)
+                              : null,
                           readOnly: _readOnly,
                         ),
                       TournamentFixturesTab(
@@ -1141,6 +1194,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                         onAddPlayer: _openAddPlayersSheet,
                         onRenamePlayer: _renamePlayerInRoster,
                         onRemovePlayer: _removePlayerFromRoster,
+                        onOpenTeam: (name) => _openTeamByName(t, name),
                         readOnly: _readOnly,
                       ),
                     ],

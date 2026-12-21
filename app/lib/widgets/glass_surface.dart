@@ -81,9 +81,12 @@ class GlassSurface extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: borderRadius,
-        child: Padding(
-          padding: effectivePadding ?? EdgeInsets.zero,
-          child: child,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Padding(
+            padding: effectivePadding ?? EdgeInsets.zero,
+            child: child,
+          ),
         ),
       ),
     );

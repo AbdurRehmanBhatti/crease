@@ -31,7 +31,6 @@ class HomeUpcomingMatchCard extends StatelessWidget {
 
     return CreasePressable(
       onTap: onTap,
-      onLongPress: onDelete,
       child: GlassSurface(
         borderColor: c.hairline,
         padding: const EdgeInsets.fromLTRB(16, 4, 4, 14),
@@ -285,21 +284,28 @@ class HomeMatchScoreCard extends StatelessWidget {
     final team2Name = match.teamNameForSide(sum.inn1BowlingSide);
     final activeTeam = match.teamNameForSide(sum.activeBattingSide);
 
+    final isHero = isLive || isBreak;
+    final primaryInk = isHero ? c.heroInkPrimary : c.inkPrimary;
+    final secondaryInk = isHero ? c.heroInkSecondary : c.inkSecondary;
+    final accentGreen = isHero ? c.heroAccentGreen : c.pitchGreen;
+    final chipBg = isHero ? c.heroSurfaceElevated : c.pillMutedBg;
+    final dividerColor = isHero ? c.heroHairline : c.hairlineSubtle;
+
     String? footerText;
-    Color footerColor = c.inkSecondary;
+    Color footerColor = secondaryInk;
     if (sum.resultSummary != null) {
       footerText = sum.resultSummary!;
-      footerColor = c.pitchGreen;
+      footerColor = accentGreen;
     } else if (sum.statusLine != null) {
       footerText = sum.statusLine!;
-      footerColor = isBreak ? c.inkSecondary : c.inkPrimary;
+      footerColor = isBreak ? secondaryInk : (isHero ? accentGreen : primaryInk);
     }
 
     return CreasePressable(
       onTap: onTap,
-      onLongPress: onDelete,
       child: GlassSurface(
-        borderColor: c.hairline,
+        fillColor: isHero ? c.heroSurface : c.surfaceGlass,
+        borderColor: isHero ? c.heroHairline : c.hairline,
         padding: const EdgeInsets.fromLTRB(16, 4, 4, 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -307,19 +313,23 @@ class HomeMatchScoreCard extends StatelessWidget {
             Row(
               children: [
                 if (isLive) ...[
-                  const CreaseLiveDot(size: 7),
+                  CreaseLiveDot(size: 7, color: accentGreen),
                   const SizedBox(width: 6),
                   Text(
-                    'Live',
+                    'LIVE',
                     style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: c.pitchGreen,
-                          fontWeight: FontWeight.w700,
+                          color: accentGreen,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.7,
+                          fontSize: 11,
                         ),
                   ),
                 ] else
                   Text(
                     isBreak ? 'Innings break' : 'Final',
-                    style: Theme.of(context).textTheme.labelMedium,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: secondaryInk,
+                        ),
                   ),
                 const SizedBox(width: 8),
                 Container(
@@ -328,14 +338,14 @@ class HomeMatchScoreCard extends StatelessWidget {
                     vertical: 2,
                   ),
                   decoration: BoxDecoration(
-                    color: c.pillMutedBg,
+                    color: chipBg,
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
                     match.config.formatLabel,
                     style: Theme.of(context).textTheme.labelMedium?.copyWith(
                           fontSize: 10.5,
-                          color: c.inkPrimary,
+                          color: primaryInk,
                           fontWeight: FontWeight.w700,
                         ),
                   ),
@@ -348,14 +358,16 @@ class HomeMatchScoreCard extends StatelessWidget {
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: c.pitchGreenSoft,
+                      color: isHero
+                          ? accentGreen.withValues(alpha: 0.18)
+                          : c.pitchGreenSoft,
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
                       'Public',
                       style: Theme.of(context).textTheme.labelMedium?.copyWith(
                             fontSize: 10,
-                            color: c.pitchGreen,
+                            color: accentGreen,
                             fontWeight: FontWeight.w700,
                           ),
                     ),
@@ -369,13 +381,14 @@ class HomeMatchScoreCard extends StatelessWidget {
                       Icon(
                         Icons.cloud_off_rounded,
                         size: 13,
-                        color: c.inkSecondary,
+                        color: secondaryInk,
                       ),
                       const SizedBox(width: 4),
                       Text(
                         'Offline',
                         style: Theme.of(context).textTheme.labelMedium?.copyWith(
                               fontSize: 11,
+                              color: secondaryInk,
                             ),
                       ),
                     ],
@@ -385,6 +398,7 @@ class HomeMatchScoreCard extends StatelessWidget {
                 CreaseMenuButton<String>(
                   compact: true,
                   iconSize: 18,
+                  iconColor: secondaryInk,
                   sheetTitle: match.config.title,
                   tooltip: 'Match options',
                   items: [
@@ -455,6 +469,7 @@ class HomeMatchScoreCard extends StatelessWidget {
                 score: sum.inn1ScoreText,
                 overs: '${sum.inn1OversText} ov',
                 isHighlighted: isLive && activeTeam == team1Name,
+                onDarkHero: isHero,
                 dimmed: isCompleted &&
                     sum.winnerSide != null &&
                     sum.winnerSide != sum.inn1BattingSide,
@@ -471,6 +486,7 @@ class HomeMatchScoreCard extends StatelessWidget {
                     ? '${sum.inn2OversText ?? '0.0'} ov'
                     : 'Yet to bat',
                 isHighlighted: isLive && activeTeam == team2Name,
+                onDarkHero: isHero,
                 dimmed: !inn2Started ||
                     (isCompleted &&
                         sum.winnerSide != null &&
@@ -484,7 +500,7 @@ class HomeMatchScoreCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Divider(height: 1, color: c.hairlineSubtle),
+                    Divider(height: 1, color: dividerColor),
                     const SizedBox(height: 9),
                     Text(
                       footerText,
@@ -515,6 +531,7 @@ class _TeamScoreRow extends StatelessWidget {
     required this.overs,
     required this.isHighlighted,
     required this.dimmed,
+    this.onDarkHero = false,
   });
 
   final String teamName;
@@ -523,11 +540,14 @@ class _TeamScoreRow extends StatelessWidget {
   final String overs;
   final bool isHighlighted;
   final bool dimmed;
+  final bool onDarkHero;
 
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
-    final nameColor = dimmed ? c.inkSecondary : c.inkPrimary;
+    final primaryInk = onDarkHero ? c.heroInkPrimary : c.inkPrimary;
+    final secondaryInk = onDarkHero ? c.heroInkSecondary : c.inkSecondary;
+    final nameColor = dimmed ? secondaryInk : primaryInk;
     return Row(
       children: [
         CreaseTeamBadge(
@@ -554,7 +574,7 @@ class _TeamScoreRow extends StatelessWidget {
           Text(
             overs,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: c.inkSecondary,
+                  color: secondaryInk,
                   fontSize: 12,
                 ),
           ),
@@ -562,7 +582,7 @@ class _TeamScoreRow extends StatelessWidget {
           Text(
             score!,
             style: creaseNumeralStyle(
-              fontSize: 21,
+              fontSize: onDarkHero ? 22 : 21,
               fontWeight: FontWeight.w700,
               color: nameColor,
             ),
@@ -571,7 +591,7 @@ class _TeamScoreRow extends StatelessWidget {
           Text(
             overs,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: c.inkSecondary,
+                  color: secondaryInk,
                   fontSize: 12.5,
                 ),
           ),

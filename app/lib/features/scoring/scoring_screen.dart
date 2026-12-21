@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -47,6 +49,14 @@ class _ScoringScreenState extends State<ScoringScreen> {
   bool _bowlerSheetOpen = false;
   RealtimeChannel? _handoverChannel;
 
+  Timer? _eventCueTimer;
+  ({String label, String? detail, _BroadcastCueTone tone, int seq})? _eventCue;
+  int _eventCueSeq = 0;
+
+  Timer? _undoRedoTimer;
+  BallEvent? _lastUndoneBall;
+  int _undoRedoSeq = 0;
+
   @override
   void initState() {
     super.initState();
@@ -56,6 +66,8 @@ class _ScoringScreenState extends State<ScoringScreen> {
 
   @override
   void dispose() {
+    _eventCueTimer?.cancel();
+    _undoRedoTimer?.cancel();
     final ch = _handoverChannel;
     if (ch != null) {
       try {
@@ -279,6 +291,11 @@ class _ScoringScreenState extends State<ScoringScreen> {
         return;
       }
 
+      if (mounted && _lastUndoneBall != null) {
+        _undoRedoTimer?.cancel();
+        setState(() => _lastUndoneBall = null);
+      }
+
       if (isWicket) {
         HapticFeedback.heavyImpact();
       } else if (runsOffBat == 4 || runsOffBat == 6) {
@@ -308,6 +325,16 @@ class _ScoringScreenState extends State<ScoringScreen> {
       );
 
       final prevLegal = inn.legalBalls;
+      final prevStrikerId = inn.strikerId;
+      final prevStrikerName = inn.striker;
+      final prevBowlerName = inn.currentBowler;
+      final prevStrikerRuns = inn.batters
+              .where((b) => b.playerId == prevStrikerId)
+              .firstOrNull
+              ?.runs ??
+          0;
+      final prevPartnership = _currentPartnershipRuns(_events, inn.inningsNumber);
+
       await LocalEventStore.instance.appendBallEvent(event);
       final updatedEvents =
           await LocalEventStore.instance.getBallEvents(widget.matchId);
@@ -325,6 +352,18 @@ class _ScoringScreenState extends State<ScoringScreen> {
 
       // Check if an over just completed and innings is still live
       final nextState = _matchState;
+      if (nextState != null) {
+        _triggerBroadcastCue(
+          event: event,
+          prevStrikerId: prevStrikerId,
+          prevStrikerName: prevStrikerName,
+          prevBowlerName: prevBowlerName,
+          prevStrikerRuns: prevStrikerRuns,
+          prevPartnership: prevPartnership,
+          updatedEvents: updatedEvents,
+          nextInn: nextState.inningsByNumber(inn.inningsNumber),
+        );
+      }
       if (nextState != null &&
           !nextState.activeInnings.isComplete &&
           event.isLegalDelivery &&
@@ -340,10 +379,141 @@ class _ScoringScreenState extends State<ScoringScreen> {
     }
   }
 
+  int _currentPartnershipRuns(List<BallEvent> events, int inningsNumber) {
+    var runs = 0;
+    for (var i = events.length - 1; i >= 0; i--) {
+      final e = events[i];
+      if (e.voided || e.inningsNumber != inningsNumber) continue;
+      if (e.isWicket && e.wicketType != WicketType.retiredHurt) break;
+      runs += e.totalRuns;
+    }
+    return runs;
+  }
+
+  void _triggerBroadcastCue({
+    required BallEvent event,
+    required String prevStrikerId,
+    required String prevStrikerName,
+    required String prevBowlerName,
+    required int prevStrikerRuns,
+    required int prevPartnership,
+    required List<BallEvent> updatedEvents,
+    required DerivedInningsState nextInn,
+  }) {
+    String? label;
+    String? detail;
+    _BroadcastCueTone tone = _BroadcastCueTone.boundary;
+    var durationMs = 1450;
+
+    if (event.isWicket && event.wicketType != WicketType.retiredHurt) {
+      // Check bowler hat-trick (last 3 legal/non-penalty deliveries by this bowler are credited wickets)
+      var consecutiveWkts = 0;
+      if (event.wicketType?.creditedToBowler ?? false) {
+        for (var i = updatedEvents.length - 1; i >= 0; i--) {
+          final e = updatedEvents[i];
+          if (e.voided ||
+              e.inningsNumber != event.inningsNumber ||
+              e.bowlerId != event.bowlerId ||
+              e.extraType == ExtraType.penalty ||
+              e.wicketType == WicketType.retiredHurt) {
+            continue;
+          }
+          if (e.isWicket && (e.wicketType?.creditedToBowler ?? false)) {
+            consecutiveWkts++;
+            if (consecutiveWkts >= 3) break;
+          } else {
+            break;
+          }
+        }
+      }
+      final afterBowler = nextInn.bowlers
+          .where((bw) => bw.playerId == event.bowlerId)
+          .firstOrNull;
+      final hitFiveFor = (event.wicketType?.creditedToBowler ?? false) &&
+          afterBowler != null &&
+          afterBowler.wickets == 5;
+
+      if (consecutiveWkts >= 3) {
+        label = 'HAT-TRICK';
+        detail = prevBowlerName.isNotEmpty ? prevBowlerName : null;
+        tone = _BroadcastCueTone.milestone;
+        durationMs = 2000;
+      } else if (hitFiveFor) {
+        label = '5-WICKET HAUL';
+        detail = prevBowlerName.isNotEmpty
+            ? '$prevBowlerName · ${afterBowler.figuresText}'
+            : afterBowler.figuresText;
+        tone = _BroadcastCueTone.milestone;
+        durationMs = 2000;
+      } else {
+        label = 'WICKET';
+        detail = event.wicketType?.label;
+        tone = _BroadcastCueTone.wicket;
+      }
+    } else if (event.runsOffBat > 0) {
+      final afterBatter = nextInn.batters
+          .where((b) => b.playerId == prevStrikerId)
+          .firstOrNull;
+      final afterRuns = afterBatter?.runs ?? (prevStrikerRuns + event.runsOffBat);
+      final afterBalls = afterBatter?.balls ?? 0;
+      final afterPartnership =
+          _currentPartnershipRuns(updatedEvents, event.inningsNumber);
+
+      if (prevStrikerRuns < 100 && afterRuns >= 100) {
+        label = '100*';
+        detail = prevStrikerName.isNotEmpty
+            ? '$prevStrikerName · $afterRuns ($afterBalls)'
+            : '$afterRuns ($afterBalls)';
+        tone = _BroadcastCueTone.milestone;
+        durationMs = 2000;
+      } else if (prevStrikerRuns < 50 && afterRuns >= 50) {
+        label = '50*';
+        detail = prevStrikerName.isNotEmpty
+            ? '$prevStrikerName · $afterRuns ($afterBalls)'
+            : '$afterRuns ($afterBalls)';
+        tone = _BroadcastCueTone.milestone;
+        durationMs = 1900;
+      } else if (prevPartnership < 100 && afterPartnership >= 100) {
+        label = '100 PARTNERSHIP';
+        detail = '$afterPartnership runs';
+        tone = _BroadcastCueTone.milestone;
+        durationMs = 1900;
+      } else if (prevPartnership < 50 && afterPartnership >= 50) {
+        label = '50 PARTNERSHIP';
+        detail = '$afterPartnership runs';
+        tone = _BroadcastCueTone.milestone;
+        durationMs = 1800;
+      } else if (event.runsOffBat == 6) {
+        label = 'SIX';
+        detail = prevStrikerName.isNotEmpty ? '+6 · $prevStrikerName' : '+6';
+        tone = _BroadcastCueTone.boundary;
+      } else if (event.runsOffBat == 4) {
+        label = 'FOUR';
+        detail = prevStrikerName.isNotEmpty ? '+4 · $prevStrikerName' : '+4';
+        tone = _BroadcastCueTone.boundary;
+      }
+    }
+
+    if (label == null || !mounted) return;
+    _eventCueTimer?.cancel();
+    final seq = ++_eventCueSeq;
+    setState(() {
+      _eventCue = (label: label!, detail: detail, tone: tone, seq: seq);
+    });
+    _eventCueTimer = Timer(Duration(milliseconds: durationMs), () {
+      if (!mounted || _eventCue?.seq != seq) return;
+      setState(() => _eventCue = null);
+    });
+  }
+
   Future<void> _undoLastBall() async {
     final state = _matchState;
     if (state == null) return;
     HapticFeedback.selectionClick();
+    _eventCueTimer?.cancel();
+    if (_eventCue != null) {
+      setState(() => _eventCue = null);
+    }
     final undone = await LocalEventStore.instance.undoLastBall(
       state.config.id,
       state.activeInnings.inningsNumber,
@@ -354,34 +524,35 @@ class _ScoringScreenState extends State<ScoringScreen> {
     }
     final updated = await LocalEventStore.instance.getBallEvents(widget.matchId);
     if (!mounted) return;
+    _undoRedoTimer?.cancel();
+    final undoSeq = ++_undoRedoSeq;
     setState(() {
       _events = updated;
       _manualStriker = null;
       _manualNonStriker = null;
       _manualBowler = null;
+      _lastUndoneBall = undone;
     });
     _syncInBackground();
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          duration: const Duration(seconds: 4),
-          content: Text('Undid last ball (${undone.shortMark})'),
-          action: SnackBarAction(
-            label: 'Redo',
-            onPressed: () async {
-              await LocalEventStore.instance.updateBallEvent(
-                undone.copyWith(voided: false),
-              );
-              final restored =
-                  await LocalEventStore.instance.getBallEvents(widget.matchId);
-              if (!mounted) return;
-              setState(() => _events = restored);
-              _syncInBackground();
-            },
-          ),
-        ),
-      );
+    _undoRedoTimer = Timer(const Duration(milliseconds: 3500), () {
+      if (!mounted || _undoRedoSeq != undoSeq) return;
+      setState(() => _lastUndoneBall = null);
+    });
+  }
+
+  Future<void> _redoLastUndoneBall() async {
+    final undone = _lastUndoneBall;
+    if (undone == null) return;
+    HapticFeedback.selectionClick();
+    _undoRedoTimer?.cancel();
+    setState(() => _lastUndoneBall = null);
+    await LocalEventStore.instance.updateBallEvent(
+      undone.copyWith(voided: false),
+    );
+    final restored = await LocalEventStore.instance.getBallEvents(widget.matchId);
+    if (!mounted) return;
+    setState(() => _events = restored);
+    _syncInBackground();
   }
 
   void _swapStrike() {
@@ -721,28 +892,51 @@ class _ScoringScreenState extends State<ScoringScreen> {
     );
   }
 
+  List<({String id, String name})> _fieldersForInnings(
+    DerivedMatchState state,
+    int inningsNumber,
+  ) {
+    final inn = state.inningsByNumber(inningsNumber);
+    final bowlingSide =
+        inn.battingSide == MatchSide.a ? MatchSide.b : MatchSide.a;
+    final seen = <String>{};
+    final out = <({String id, String name})>[];
+    void add(String id) {
+      if (id.isEmpty || !seen.add(id)) return;
+      final name = state.resolvedPlayerNames[id]?.trim() ?? '';
+      if (name.isEmpty) return;
+      out.add((id: id, name: name));
+    }
+
+    for (final id in state.config.rosterIdsForSide(bowlingSide)) {
+      add(id);
+    }
+    for (final bw in inn.bowlers) {
+      add(bw.playerId);
+    }
+    return out;
+  }
+
   Future<void> _openEditBallSheet(BallEvent ball) async {
     HapticFeedback.selectionClick();
-    final names = _matchState?.resolvedPlayerNames ??
+    final state = _matchState;
+    final names = state?.resolvedPlayerNames ??
         LocalEventStore.instance.directory.playerNamesById;
-    final action = await showEditBallSheet(
+    final fielders = state != null
+        ? _fieldersForInnings(state, ball.inningsNumber)
+        : const <({String id, String name})>[];
+    final result = await showEditBallSheet(
       context,
       ball,
       playerNamesById: names,
+      fielders: fielders,
     );
-    if (action == null) return;
-    if (action == 'delete') {
-      await LocalEventStore.instance.voidBallById(ball.id);
-    } else if (action.startsWith('runs:')) {
-      final newRuns = int.parse(action.split(':')[1]);
-      await LocalEventStore.instance.updateBallEvent(
-        ball.copyWith(
-          runsOffBat: newRuns,
-          extraType: ExtraType.none,
-          extraRuns: 0,
-          isWicket: false,
-        ),
-      );
+    if (result == null) return;
+    switch (result) {
+      case EditBallDelete():
+        await LocalEventStore.instance.voidBallById(ball.id);
+      case EditBallSave():
+        await LocalEventStore.instance.updateBallEvent(result.applyTo(ball));
     }
     final updated = await LocalEventStore.instance.getBallEvents(widget.matchId);
     if (!mounted) return;
@@ -1217,12 +1411,12 @@ class _ScoringScreenState extends State<ScoringScreen> {
               curve: Curves.easeOutCubic,
               child: inn.isFreeHit
                   ? Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 2, 20, 4),
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 2),
                       child: Center(
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
-                            vertical: 4,
+                            vertical: 3,
                           ),
                           decoration: BoxDecoration(
                             color: c.pitchGreen,
@@ -1260,21 +1454,23 @@ class _ScoringScreenState extends State<ScoringScreen> {
 
             // 2. Scoreboard Area (scrollable safeguard for large font scales)
             Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  return SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        minHeight: constraints.maxHeight,
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
+              child: Stack(
+                children: [
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: constraints.maxHeight - 6,
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
                           // Monumental scoreboard + right-aligned chase stack
                           Padding(
-                            padding: const EdgeInsets.only(top: 6, bottom: 2),
+                            padding: const EdgeInsets.only(top: 2, bottom: 0),
                             child: Row(
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
@@ -1343,40 +1539,94 @@ class _ScoringScreenState extends State<ScoringScreen> {
                                       FittedBox(
                                         fit: BoxFit.scaleDown,
                                         alignment: Alignment.centerLeft,
-                                        child: AnimatedSwitcher(
-                                          duration: MediaQuery
-                                                  .disableAnimationsOf(context)
-                                              ? Duration.zero
-                                              : const Duration(
-                                                  milliseconds: 140,
+                                        child: ClipRect(
+                                          child: AnimatedSwitcher(
+                                            duration: MediaQuery
+                                                    .disableAnimationsOf(context)
+                                                ? Duration.zero
+                                                : const Duration(
+                                                    milliseconds: 220,
+                                                  ),
+                                            switchInCurve: Curves.easeOutCubic,
+                                            switchOutCurve: Curves.easeInCubic,
+                                            transitionBuilder:
+                                                (child, animation) {
+                                              if (MediaQuery
+                                                  .disableAnimationsOf(
+                                                context,
+                                              )) {
+                                                return child;
+                                              }
+                                              final slide = Tween<Offset>(
+                                                begin: const Offset(0, 0.22),
+                                                end: Offset.zero,
+                                              ).animate(animation);
+                                              final scale = Tween<double>(
+                                                begin: 0.94,
+                                                end: 1.0,
+                                              ).animate(animation);
+                                              return FadeTransition(
+                                                opacity: animation,
+                                                child: SlideTransition(
+                                                  position: slide,
+                                                  child: ScaleTransition(
+                                                    scale: scale,
+                                                    alignment:
+                                                        Alignment.centerLeft,
+                                                    child: child,
+                                                  ),
                                                 ),
-                                          child: Text.rich(
-                                            key: ValueKey(
-                                              '${inn.totalRuns}/${inn.wickets}',
-                                            ),
-                                            TextSpan(
-                                              children: [
+                                              );
+                                            },
+                                            child: Text.rich(
+                                              key: ValueKey(
+                                                '${inn.totalRuns}/${inn.wickets}',
+                                              ),
+                                              TextSpan(
+                                                children: [
                                                 TextSpan(
                                                   text: '${inn.totalRuns}',
                                                   style: creaseNumeralStyle(
-                                                    fontSize: 60,
+                                                    fontSize: (inn.isFreeHit &&
+                                                            recentWicket !=
+                                                                null)
+                                                        ? 52
+                                                        : 60,
                                                     fontWeight: FontWeight.w700,
                                                     letterSpacing: -1.6,
                                                     height: 0.98,
-                                                    color: c.inkPrimary,
+                                                    color: switch (
+                                                        _eventCue?.tone) {
+                                                      _BroadcastCueTone
+                                                            .boundary =>
+                                                        c.pitchGreen,
+                                                      _BroadcastCueTone
+                                                            .wicket =>
+                                                        c.wicketRed,
+                                                      _BroadcastCueTone
+                                                            .milestone =>
+                                                        c.milestoneGold,
+                                                      null => c.inkPrimary,
+                                                    },
                                                   ),
                                                 ),
-                                                TextSpan(
-                                                  text: '/${inn.wickets}',
-                                                  style: creaseNumeralStyle(
-                                                    fontSize: 46,
-                                                    fontWeight: FontWeight.w500,
-                                                    letterSpacing: -0.8,
-                                                    height: 0.98,
-                                                    color: c.inkSecondary,
+                                                  TextSpan(
+                                                    text: '/${inn.wickets}',
+                                                    style: creaseNumeralStyle(
+                                                      fontSize: (inn.isFreeHit &&
+                                                              recentWicket !=
+                                                                  null)
+                                                          ? 40
+                                                          : 46,
+                                                      fontWeight:
+                                                          FontWeight.w500,
+                                                      letterSpacing: -0.8,
+                                                      height: 0.98,
+                                                      color: c.inkSecondary,
+                                                    ),
                                                   ),
-                                                ),
-                                              ],
+                                                ],
+                                              ),
                                             ),
                                           ),
                                         ),
@@ -1468,11 +1718,44 @@ class _ScoringScreenState extends State<ScoringScreen> {
                   );
                 },
               ),
+                  if (_eventCue != null)
+                    Positioned(
+                      top: 6,
+                      left: 20,
+                      right: 20,
+                      child: IgnorePointer(
+                        child: Center(
+                          child: _BroadcastEventPill(
+                            key: ValueKey(_eventCue!.seq),
+                            label: _eventCue!.label,
+                            detail: _eventCue!.detail,
+                            tone: _eventCue!.tone,
+                          ),
+                        ),
+                      ),
+                    )
+                  else if (_lastUndoneBall != null)
+                    Positioned(
+                      top: 6,
+                      left: 20,
+                      right: 20,
+                      child: Center(
+                        child: _UndoRedoPill(
+                          key: ValueKey('undo-$_undoRedoSeq'),
+                          shortMark: _lastUndoneBall!.shortMark,
+                          onRedo: _redoLastUndoneBall,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
             ),
 
             // 3. Raised Scoring Pad / Innings Break / Match Complete / Handed Over
             AnimatedSwitcher(
-              duration: const Duration(milliseconds: 240),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 240),
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeInCubic,
               child: _handedOverToOther
@@ -1560,6 +1843,221 @@ class _ScoringScreenState extends State<ScoringScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+enum _BroadcastCueTone { boundary, wicket, milestone }
+
+class _BroadcastEventPill extends StatelessWidget {
+  const _BroadcastEventPill({
+    super.key,
+    required this.label,
+    required this.tone,
+    this.detail,
+  });
+
+  final String label;
+  final String? detail;
+  final _BroadcastCueTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+
+    final (Color bg, Color fg, Color badgeBg, Color badgeFg, IconData icon) =
+        switch (tone) {
+      _BroadcastCueTone.boundary => (
+          const Color(0xFF0A261B),
+          Colors.white,
+          CreaseColors.pitchGreenDark,
+          const Color(0xFF07120D),
+          Icons.bolt_rounded,
+        ),
+      _BroadcastCueTone.wicket => (
+          CreaseColors.wicketRed,
+          Colors.white,
+          CreaseColors.onWicketRedDark,
+          Colors.white,
+          Icons.sports_cricket_rounded,
+        ),
+      _BroadcastCueTone.milestone => (
+          const Color(0xFF101417),
+          CreaseColors.heroInkPrimaryDark,
+          CreaseColors.milestoneGoldDark,
+          CreaseColors.onMilestoneGoldDark,
+          Icons.emoji_events_rounded,
+        ),
+    };
+
+    final pill = Container(
+      padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.22),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            decoration: BoxDecoration(
+              color: badgeBg,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 12, color: badgeFg),
+                const SizedBox(width: 4),
+                Text(
+                  label,
+                  style: creaseNumeralStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.6,
+                    color: badgeFg,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (detail != null && detail!.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                detail!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: fg.withValues(alpha: 0.94),
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                    ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    if (disableAnimations) return pill;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      builder: (_, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, (1 - t) * -10),
+          child: Transform.scale(
+            scale: 0.92 + 0.08 * t,
+            child: child,
+          ),
+        ),
+      ),
+      child: pill,
+    );
+  }
+}
+
+class _UndoRedoPill extends StatelessWidget {
+  const _UndoRedoPill({
+    super.key,
+    required this.shortMark,
+    required this.onRedo,
+  });
+
+  final String shortMark;
+  final VoidCallback onRedo;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.crease;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+
+    final pill = Material(
+      color: c.heroSurface,
+      borderRadius: BorderRadius.circular(999),
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 5, 6, 5),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: c.heroHairline),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.22),
+              blurRadius: 14,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.undo_rounded,
+              size: 14,
+              color: c.heroInkSecondary,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              'Undid ($shortMark)',
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: c.heroInkPrimary,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12,
+                  ),
+            ),
+            const SizedBox(width: 8),
+            InkWell(
+              onTap: onRedo,
+              borderRadius: BorderRadius.circular(999),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: c.heroAccentGreen,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  'Redo',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: c.onPitchGreen,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 11.5,
+                      ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (disableAnimations) return pill;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 190),
+      curve: Curves.easeOutCubic,
+      builder: (_, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, (1 - t) * -8),
+          child: child,
+        ),
+      ),
+      child: pill,
     );
   }
 }

@@ -641,6 +641,8 @@ class _CountdownHeroCard extends StatelessWidget {
     final stageLabel = _stageLabel(config, tournamentName);
 
     return GlassSurface(
+      fillColor: c.heroSurface,
+      borderColor: c.heroHairline,
       padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
       child: Column(
         children: [
@@ -651,13 +653,14 @@ class _CountdownHeroCard extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
-                  color: c.pillMutedBg,
+                  color: c.heroSurfaceElevated,
                   borderRadius: BorderRadius.circular(CreaseRadius.badge),
+                  border: Border.all(color: c.heroHairline),
                 ),
                 child: Text(
                   stageLabel,
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: c.inkPrimary,
+                        color: c.heroInkPrimary,
                         fontWeight: FontWeight.w700,
                       ),
                 ),
@@ -668,7 +671,7 @@ class _CountdownHeroCard extends StatelessWidget {
                 style: creaseNumeralStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
-                  color: c.inkSecondary,
+                  color: c.heroInkSecondary,
                 ),
               ),
             ],
@@ -695,6 +698,7 @@ class _CountdownHeroCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            color: c.heroInkPrimary,
                             fontWeight: FontWeight.w700,
                           ),
                     ),
@@ -708,14 +712,14 @@ class _CountdownHeroCard extends StatelessWidget {
                   height: 34,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: c.surfaceKey,
+                    color: c.heroSurfaceElevated,
                     shape: BoxShape.circle,
-                    border: Border.all(color: c.hairline),
+                    border: Border.all(color: c.heroHairline),
                   ),
                   child: Text(
                     'VS',
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: c.inkSecondary,
+                          color: c.heroInkSecondary,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0.5,
                         ),
@@ -738,6 +742,7 @@ class _CountdownHeroCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            color: c.heroInkPrimary,
                             fontWeight: FontWeight.w700,
                           ),
                     ),
@@ -748,7 +753,7 @@ class _CountdownHeroCard extends StatelessWidget {
           ),
 
           const SizedBox(height: 20),
-          Divider(height: 1, color: c.hairlineSubtle),
+          Divider(height: 1, color: c.heroHairline),
           const SizedBox(height: 16),
 
           // Countdown block
@@ -756,7 +761,7 @@ class _CountdownHeroCard extends StatelessWidget {
             Text(
               isPast ? 'Kickoff time reached' : 'Match begins in',
               style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: isPast ? c.pitchGreen : c.inkSecondary,
+                    color: isPast ? c.heroAccentGreen : c.heroInkSecondary,
                     fontWeight: FontWeight.w600,
                   ),
             ),
@@ -766,10 +771,11 @@ class _CountdownHeroCard extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
-                  color: c.pitchGreenSoft,
+                  color: c.heroAccentGreen.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(CreaseRadius.control),
-                  border:
-                      Border.all(color: c.pitchGreen.withValues(alpha: 0.35)),
+                  border: Border.all(
+                    color: c.heroAccentGreen.withValues(alpha: 0.4),
+                  ),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -777,7 +783,7 @@ class _CountdownHeroCard extends StatelessWidget {
                     Icon(
                       Icons.sports_cricket_rounded,
                       size: 16,
-                      color: c.pitchGreen,
+                      color: c.heroAccentGreen,
                     ),
                     const SizedBox(width: 8),
                     Text(
@@ -785,7 +791,7 @@ class _CountdownHeroCard extends StatelessWidget {
                           ? 'Ready for toss & first ball'
                           : 'Waiting for toss & first ball',
                       style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                            color: c.pitchGreen,
+                            color: c.heroAccentGreen,
                             fontWeight: FontWeight.w700,
                           ),
                     ),
@@ -810,6 +816,7 @@ class _CountdownHeroCard extends StatelessWidget {
               MatchConfig.formatScheduledFull(scheduledAt),
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: c.heroInkPrimary,
                     fontWeight: FontWeight.w700,
                   ),
             ),
@@ -821,7 +828,7 @@ class _CountdownHeroCard extends StatelessWidget {
                   Icon(
                     Icons.location_on_outlined,
                     size: 15,
-                    color: c.inkSecondary,
+                    color: c.heroInkSecondary,
                   ),
                   const SizedBox(width: 4),
                   Flexible(
@@ -830,7 +837,7 @@ class _CountdownHeroCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: c.inkSecondary,
+                            color: c.heroInkSecondary,
                             fontWeight: FontWeight.w500,
                           ),
                     ),
@@ -847,6 +854,10 @@ class _CountdownHeroCard extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: c.heroAccentGreen,
+                  foregroundColor: c.onPitchGreen,
+                ),
                 onPressed: onStartMatch,
                 icon: const Icon(Icons.play_arrow_rounded, size: 20),
                 label: const Text('Start match'),
@@ -856,6 +867,11 @@ class _CountdownHeroCard extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: c.heroInkPrimary,
+                  backgroundColor: c.heroSurfaceElevated,
+                  side: BorderSide(color: c.heroHairline),
+                ),
                 onPressed: onShareSchedule,
                 icon: const Icon(Icons.share_rounded, size: 17),
                 label: const Text('Share schedule'),
@@ -865,6 +881,11 @@ class _CountdownHeroCard extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: c.heroInkPrimary,
+                  backgroundColor: c.heroSurfaceElevated,
+                  side: BorderSide(color: c.heroHairline),
+                ),
                 onPressed: onShareSchedule,
                 icon: const Icon(Icons.share_rounded, size: 18),
                 label: const Text('Share match schedule'),
@@ -894,16 +915,16 @@ class _CountdownPill extends StatelessWidget {
           height: 54,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: c.surfaceKey,
+            color: c.heroSurfaceElevated,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: c.hairline),
+            border: Border.all(color: c.heroHairline),
           ),
           child: Text(
             formatted,
             style: creaseNumeralStyle(
               fontSize: 27,
               fontWeight: FontWeight.w700,
-              color: c.inkPrimary,
+              color: c.heroInkPrimary,
             ),
           ),
         ),
@@ -913,7 +934,7 @@ class _CountdownPill extends StatelessWidget {
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
                 fontSize: 10,
                 letterSpacing: 0.8,
-                color: c.inkSecondary,
+                color: c.heroInkSecondary,
                 fontWeight: FontWeight.w700,
               ),
         ),

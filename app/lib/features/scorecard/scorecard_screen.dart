@@ -10,6 +10,7 @@ import '../../widgets/crease_ui.dart';
 import '../../widgets/glass_surface.dart';
 import '../auth/auth_sheet.dart';
 import '../scoring/scoring_screen.dart';
+import '../scoring/sheets/scoring_action_sheets.dart';
 import 'match_schedule_poster.dart';
 import 'match_summary_poster.dart';
 import 'pre_match_view.dart';
@@ -18,7 +19,7 @@ import 'widgets/scorecard_innings_tab.dart';
 import 'widgets/scorecard_overs_tab.dart';
 import 'widgets/scorecard_overview_tab.dart';
 
-/// 4-tab Daylight Glass Match Center: Overview Â· Scorecard Â· Charts Â· Overs.
+/// 4-tab Daylight Glass Match Center: Overview · Scorecard · Charts · Overs.
 /// Works seamlessly for both local matches and shared remote matches (with live updates).
 class ScorecardScreen extends StatefulWidget {
   const ScorecardScreen({super.key, required this.matchId});
@@ -123,7 +124,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
       return;
     }
 
-    // Not stored locally (e.g. opened via shared deep link) â€” fetch from cloud & watch live.
+    // Not stored locally (e.g. opened via shared deep link) — fetch from cloud & watch live.
     final remote = await store.fetchRemoteMatch(widget.matchId);
     if (!mounted) return;
     if (remote == null) {
@@ -671,7 +672,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
       SnackBar(
         content: Text(
           next.isPublic
-              ? 'Fixture is now visible under Live Â· Upcoming'
+              ? 'Fixture is now visible under Live · Upcoming'
               : 'Fixture set to unlisted (link only)',
         ),
       ),
@@ -694,6 +695,7 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: ctx.crease.wicketRed,
+              foregroundColor: ctx.crease.onWicketRed,
             ),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Cancel match'),
@@ -705,6 +707,52 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
     await LocalEventStore.instance.deleteMatch(state.config.id);
     if (!mounted) return;
     Navigator.of(context).pop();
+  }
+
+  Future<void> _editBallFromOvers(
+    DerivedMatchState state,
+    BallEvent ball,
+  ) async {
+    final inn = state.inningsByNumber(ball.inningsNumber);
+    final bowlingSide =
+        inn.battingSide == MatchSide.a ? MatchSide.b : MatchSide.a;
+    final seen = <String>{};
+    final fielders = <({String id, String name})>[];
+    void addFielder(String id) {
+      if (id.isEmpty || !seen.add(id)) return;
+      final name = state.resolvedPlayerNames[id]?.trim() ?? '';
+      if (name.isEmpty) return;
+      fielders.add((id: id, name: name));
+    }
+
+    for (final id in state.config.rosterIdsForSide(bowlingSide)) {
+      addFielder(id);
+    }
+    for (final bw in inn.bowlers) {
+      addFielder(bw.playerId);
+    }
+
+    final result = await showEditBallSheet(
+      context,
+      ball,
+      playerNamesById: state.resolvedPlayerNames,
+      fielders: fielders,
+    );
+    if (result == null) return;
+
+    switch (result) {
+      case EditBallDelete():
+        await LocalEventStore.instance.voidBallById(ball.id);
+      case EditBallSave():
+        await LocalEventStore.instance.updateBallEvent(result.applyTo(ball));
+    }
+    await _load();
+    // Fire-and-forget cloud sync for signed-in accounts
+    LocalEventStore.instance.syncPendingToSupabase(widget.matchId);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Ball updated. Scorecard recalculated.')),
+    );
   }
 
   @override
@@ -880,7 +928,13 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
               innings: shownInnings,
               hasBothInnings: hasBothInnings,
               selectedInnings: _selectedInnings,
-              onSelectInnings: (v) => setState(() => _selectedInnings = v),
+              onSelectInnings: (v) => setState(() {
+                _userPickedInnings = true;
+                _selectedInnings = v;
+              }),
+              onEditBall: !_isRemoteLive
+                  ? (ball) => _editBallFromOvers(state, ball)
+                  : null,
             ),
           ],
         ),

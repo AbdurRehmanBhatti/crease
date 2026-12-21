@@ -1095,116 +1095,611 @@ Future<String?> showNextBatterSheet(
   }
 }
 
-Future<String?> showEditBallSheet(
+sealed class EditBallResult {
+  const EditBallResult();
+}
+
+class EditBallDelete extends EditBallResult {
+  const EditBallDelete();
+}
+
+class EditBallSave extends EditBallResult {
+  const EditBallSave({
+    required this.runsOffBat,
+    required this.extraType,
+    required this.extraRuns,
+    required this.isWicket,
+    this.wicketType,
+    this.dismissedBatterId,
+    this.fielderId,
+  });
+
+  final int runsOffBat;
+  final ExtraType extraType;
+  final int extraRuns;
+  final bool isWicket;
+  final WicketType? wicketType;
+  final String? dismissedBatterId;
+  final String? fielderId;
+
+  BallEvent applyTo(BallEvent ball) {
+    if (!isWicket) {
+      return ball.copyWith(
+        runsOffBat: runsOffBat,
+        extraType: extraType,
+        extraRuns: extraRuns,
+        isWicket: false,
+        clearWicket: true,
+      );
+    }
+    return ball.copyWith(
+      runsOffBat: runsOffBat,
+      extraType: extraType,
+      extraRuns: extraRuns,
+      isWicket: true,
+      wicketType: wicketType,
+      dismissedBatterId: dismissedBatterId ?? ball.strikerId,
+      fielderId: fielderId,
+      clearFielder: fielderId == null || fielderId!.isEmpty,
+    );
+  }
+}
+
+enum _EditBallMode { runs, extras, wicket }
+
+/// Full any-ball editor supporting fair-delivery runs (1-tap), extras
+/// (Wide / No ball / Bye / Leg bye), wickets (dismissal type, batter out,
+/// run-out extra/runs, fielder), or voiding the delivery from the event log.
+Future<EditBallResult?> showEditBallSheet(
   BuildContext context,
   BallEvent ball, {
   Map<String, String> playerNamesById = const {},
+  List<({String id, String name})> fielders = const [],
 }) {
   final strikerName = playerNamesById[ball.strikerId] ?? 'Batter';
+  final nonStrikerName = playerNamesById[ball.nonStrikerId] ?? 'Non-striker';
   final bowlerName = playerNamesById[ball.bowlerId] ?? 'Bowler';
   final summary = ball.dismissalSummary(playerNamesById);
-  return showModalBottomSheet<String>(
+
+  var mode = ball.isWicket
+      ? _EditBallMode.wicket
+      : (ball.extraType != ExtraType.none
+          ? _EditBallMode.extras
+          : _EditBallMode.runs);
+
+  // Extras state
+  var extraType =
+      ball.extraType != ExtraType.none && ball.extraType != ExtraType.penalty
+          ? ball.extraType
+          : ExtraType.wide;
+  var extraAdditionalRuns = switch (extraType) {
+    ExtraType.wide => (ball.extraRuns - 1).clamp(0, 4),
+    ExtraType.noBall => ball.runsOffBat.clamp(0, 6),
+    ExtraType.bye || ExtraType.legBye => ball.extraRuns.clamp(1, 4),
+    _ => 0,
+  };
+
+  // Wicket state
+  var wicketType = ball.wicketType ?? WicketType.caught;
+  var dismissedId = ball.dismissedBatterId ?? ball.strikerId;
+  String? selectedFielderId = ball.fielderId;
+  var runOutRuns = ball.isWicket ? ball.runsOffBat.clamp(0, 3) : 0;
+  var runOutExtra = ball.isWicket &&
+          (ball.extraType == ExtraType.wide ||
+              ball.extraType == ExtraType.noBall)
+      ? ball.extraType
+      : ExtraType.none;
+
+  return showModalBottomSheet<EditBallResult>(
     context: context,
+    isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (ctx) {
       final c = ctx.crease;
-      return GlassSurface(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        fillColor: c.surfaceSheet,
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: c.hairline,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              'Edit ball · $strikerName off $bowlerName',
-              style: Theme.of(ctx).textTheme.titleMedium,
-            ),
-            if (summary != null) ...[
-              const SizedBox(height: 4),
-              Text(
-                summary,
-                style: Theme.of(ctx)
-                    .textTheme
-                    .bodyMedium
-                    ?.copyWith(color: c.wicketRed),
-              ),
-            ],
-            const SizedBox(height: 14),
-            Text(
-              'Change runs off bat:',
-              style: Theme.of(ctx).textTheme.labelMedium,
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                for (final r in [0, 1, 2, 3, 4, 6])
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                      child: KeypadButton(
-                        label: '$r',
-                        isAccent: r == 4 || r == 6,
-                        onTap: () => Navigator.pop(ctx, 'runs:$r'),
+      return StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final needsFielder = wicketType == WicketType.caught ||
+              wicketType == WicketType.runOut ||
+              wicketType == WicketType.stumped;
+          final isRunOut = wicketType == WicketType.runOut;
+
+          List<int> extraRunOptions() => switch (extraType) {
+                ExtraType.wide => const [0, 1, 2, 3, 4],
+                ExtraType.noBall => const [0, 1, 2, 3, 4, 6],
+                ExtraType.bye || ExtraType.legBye => const [1, 2, 3, 4],
+                _ => const [0, 1, 2, 3, 4],
+              };
+
+          return GlassSurface(
+            borderRadius:
+                const BorderRadius.vertical(top: Radius.circular(24)),
+            fillColor: c.surfaceSheet,
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: c.hairline,
+                        borderRadius: BorderRadius.circular(2),
                       ),
                     ),
                   ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: c.wicketRed,
-                side: BorderSide(color: c.wicketRed),
-                minimumSize: const Size.fromHeight(48),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-              onPressed: () async {
-                final ok = await showDialog<bool>(
-                  context: ctx,
-                  builder: (dCtx) => AlertDialog(
-                    title: const Text('Remove this ball?'),
-                    content: Text(
-                      'Void delivery "${ball.shortMark}" and recalculate the scorecard?',
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(dCtx, false),
-                        child: const Text('Cancel'),
-                      ),
-                      FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: c.wicketRed,
-                          foregroundColor: c.onWicketRed,
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Edit ball · $strikerName off $bowlerName',
+                          style: Theme.of(ctx).textTheme.titleMedium,
                         ),
-                        onPressed: () => Navigator.pop(dCtx, true),
-                        child: const Text('Remove'),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: ball.isWicket
+                              ? c.wicketRedSoft
+                              : c.pillMutedBg,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          ball.shortMark,
+                          style: creaseNumeralStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color:
+                                ball.isWicket ? c.wicketRed : c.inkPrimary,
+                          ),
+                        ),
                       ),
                     ],
                   ),
-                );
-                if (ok == true && ctx.mounted) {
-                  Navigator.pop(ctx, 'delete');
-                }
-              },
-              icon: const Icon(Icons.delete_outline_rounded, size: 20),
-              label: const Text('Remove this ball from log'),
+                  if (summary != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      summary,
+                      style: Theme.of(ctx)
+                          .textTheme
+                          .bodyMedium
+                          ?.copyWith(color: c.wicketRed),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  CreaseSegmentedControl<_EditBallMode>(
+                    selected: mode,
+                    onChanged: (next) => setModalState(() => mode = next),
+                    items: const [
+                      (value: _EditBallMode.runs, label: 'Runs', icon: null),
+                      (
+                        value: _EditBallMode.extras,
+                        label: 'Extras',
+                        icon: null,
+                      ),
+                      (
+                        value: _EditBallMode.wicket,
+                        label: 'Wicket',
+                        icon: null,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+
+                  // MODE 1: Fair delivery runs (1-tap fast path)
+                  if (mode == _EditBallMode.runs) ...[
+                    Text(
+                      'Tap runs off bat (fair delivery):',
+                      style: Theme.of(ctx).textTheme.labelMedium,
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        for (final r in [0, 1, 2, 3, 4, 6])
+                          Expanded(
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 3),
+                              child: KeypadButton(
+                                label: '$r',
+                                isAccent: r == 4 || r == 6,
+                                onTap: () => Navigator.pop(
+                                  ctx,
+                                  EditBallSave(
+                                    runsOffBat: r,
+                                    extraType: ExtraType.none,
+                                    extraRuns: 0,
+                                    isWicket: false,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+
+                  // MODE 2: Extras (Wide / No ball / Bye / Leg bye)
+                  if (mode == _EditBallMode.extras) ...[
+                    Text(
+                      'Extra type',
+                      style: Theme.of(ctx).textTheme.labelMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final t in const [
+                          ExtraType.wide,
+                          ExtraType.noBall,
+                          ExtraType.bye,
+                          ExtraType.legBye,
+                        ])
+                          ChoiceChip(
+                            label: Text(t.displayLabel),
+                            selected: extraType == t,
+                            selectedColor: c.pitchGreen,
+                            labelStyle: TextStyle(
+                              color: extraType == t
+                                  ? c.onPitchGreen
+                                  : c.inkPrimary,
+                              fontWeight: extraType == t
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                            ),
+                            side: BorderSide(
+                              color:
+                                  extraType == t ? c.pitchGreen : c.hairline,
+                            ),
+                            onSelected: (_) => setModalState(() {
+                              extraType = t;
+                              final opts = extraRunOptions();
+                              if (!opts.contains(extraAdditionalRuns)) {
+                                extraAdditionalRuns = opts.first;
+                              }
+                            }),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      extraType == ExtraType.wide
+                          ? 'Additional runs (+1 wide penalty added)'
+                          : extraType == ExtraType.noBall
+                              ? 'Runs off bat (+1 no-ball penalty added)'
+                              : '${extraType.displayLabel} runs',
+                      style: Theme.of(ctx).textTheme.labelMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final r in extraRunOptions())
+                          ChoiceChip(
+                            label: Text(
+                              (extraType == ExtraType.wide ||
+                                      extraType == ExtraType.noBall)
+                                  ? '+$r'
+                                  : '$r',
+                            ),
+                            selected: extraAdditionalRuns == r,
+                            selectedColor: c.pitchGreen,
+                            labelStyle: TextStyle(
+                              color: extraAdditionalRuns == r
+                                  ? c.onPitchGreen
+                                  : c.inkPrimary,
+                              fontWeight: extraAdditionalRuns == r
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                            side: BorderSide(
+                              color: extraAdditionalRuns == r
+                                  ? c.pitchGreen
+                                  : c.hairline,
+                            ),
+                            onSelected: (_) => setModalState(
+                              () => extraAdditionalRuns = r,
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    FilledButton(
+                      onPressed: () {
+                        final int runsOffBat;
+                        final int extraRuns;
+                        if (extraType == ExtraType.wide) {
+                          runsOffBat = 0;
+                          extraRuns = 1 + extraAdditionalRuns;
+                        } else if (extraType == ExtraType.noBall) {
+                          runsOffBat = extraAdditionalRuns;
+                          extraRuns = 1;
+                        } else {
+                          runsOffBat = 0;
+                          extraRuns = extraAdditionalRuns;
+                        }
+                        Navigator.pop(
+                          ctx,
+                          EditBallSave(
+                            runsOffBat: runsOffBat,
+                            extraType: extraType,
+                            extraRuns: extraRuns,
+                            isWicket: false,
+                          ),
+                        );
+                      },
+                      child: Text(
+                        'Save ${extraType.displayLabel.toLowerCase()}',
+                      ),
+                    ),
+                  ],
+
+                  // MODE 3: Wicket (type, batter out, run-out details, fielder)
+                  if (mode == _EditBallMode.wicket) ...[
+                    Text(
+                      'Dismissal type',
+                      style: Theme.of(ctx).textTheme.labelMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    _WicketTypePicker(
+                      selectedType: wicketType,
+                      initiallyExpanded: wicketType == WicketType.stumped ||
+                          wicketType == WicketType.hitWicket ||
+                          wicketType == WicketType.retiredHurt ||
+                          wicketType == WicketType.retired,
+                      onSelect: (w) => setModalState(() {
+                        wicketType = w;
+                        if (w != WicketType.runOut) {
+                          dismissedId = ball.strikerId;
+                          runOutRuns = 0;
+                          runOutExtra = ExtraType.none;
+                        }
+                        if (w != WicketType.caught &&
+                            w != WicketType.runOut &&
+                            w != WicketType.stumped) {
+                          selectedFielderId = null;
+                        }
+                      }),
+                    ),
+                    if (isRunOut &&
+                        ball.nonStrikerId.isNotEmpty &&
+                        ball.nonStrikerId != ball.strikerId) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        'Batter out',
+                        style: Theme.of(ctx).textTheme.labelMedium,
+                      ),
+                      const SizedBox(height: 6),
+                      CreaseSegmentedControl<String>(
+                        selected: dismissedId == ball.nonStrikerId
+                            ? ball.nonStrikerId
+                            : ball.strikerId,
+                        onChanged: (id) =>
+                            setModalState(() => dismissedId = id),
+                        items: [
+                          (
+                            value: ball.strikerId,
+                            label: strikerName,
+                            icon: null,
+                          ),
+                          (
+                            value: ball.nonStrikerId,
+                            label: nonStrikerName,
+                            icon: null,
+                          ),
+                        ],
+                      ),
+                    ],
+                    if (isRunOut) ...[
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Text(
+                            'Runs completed:',
+                            style: Theme.of(ctx).textTheme.labelMedium,
+                          ),
+                          const SizedBox(width: 8),
+                          for (final r in const [0, 1, 2, 3])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ChoiceChip(
+                                label: Text('$r'),
+                                selected: runOutRuns == r,
+                                selectedColor: c.pitchGreen,
+                                labelStyle: TextStyle(
+                                  color: runOutRuns == r
+                                      ? c.onPitchGreen
+                                      : c.inkPrimary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                side: BorderSide(
+                                  color: runOutRuns == r
+                                      ? c.pitchGreen
+                                      : c.hairline,
+                                ),
+                                onSelected: (_) =>
+                                    setModalState(() => runOutRuns = r),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final ex in const [
+                            (ExtraType.none, 'Fair ball'),
+                            (ExtraType.wide, 'Wide'),
+                            (ExtraType.noBall, 'No ball'),
+                          ])
+                            ChoiceChip(
+                              label: Text(ex.$2),
+                              selected: runOutExtra == ex.$1,
+                              selectedColor: c.pitchGreen,
+                              labelStyle: TextStyle(
+                                color: runOutExtra == ex.$1
+                                    ? c.onPitchGreen
+                                    : c.inkPrimary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              side: BorderSide(
+                                color: runOutExtra == ex.$1
+                                    ? c.pitchGreen
+                                    : c.hairline,
+                              ),
+                              onSelected: (_) =>
+                                  setModalState(() => runOutExtra = ex.$1),
+                            ),
+                        ],
+                      ),
+                    ],
+                    if (needsFielder && fielders.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        wicketType == WicketType.stumped
+                            ? 'Wicket-keeper (optional)'
+                            : 'Fielder (optional)',
+                        style: Theme.of(ctx).textTheme.labelMedium,
+                      ),
+                      const SizedBox(height: 6),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ChoiceChip(
+                                label: const Text('None'),
+                                selected: selectedFielderId == null,
+                                selectedColor: c.pitchGreen,
+                                labelStyle: TextStyle(
+                                  color: selectedFielderId == null
+                                      ? c.onPitchGreen
+                                      : c.inkPrimary,
+                                ),
+                                side: BorderSide(
+                                  color: selectedFielderId == null
+                                      ? c.pitchGreen
+                                      : c.hairline,
+                                ),
+                                onSelected: (_) => setModalState(
+                                  () => selectedFielderId = null,
+                                ),
+                              ),
+                            ),
+                            for (final f in fielders)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: ChoiceChip(
+                                  label: Text(f.name),
+                                  selected: selectedFielderId == f.id,
+                                  selectedColor: c.pitchGreen,
+                                  labelStyle: TextStyle(
+                                    color: selectedFielderId == f.id
+                                        ? c.onPitchGreen
+                                        : c.inkPrimary,
+                                  ),
+                                  side: BorderSide(
+                                    color: selectedFielderId == f.id
+                                        ? c.pitchGreen
+                                        : c.hairline,
+                                  ),
+                                  onSelected: (_) => setModalState(
+                                    () => selectedFielderId = f.id,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: c.wicketRed,
+                        foregroundColor: c.onWicketRed,
+                      ),
+                      onPressed: () {
+                        final exType = isRunOut ? runOutExtra : ExtraType.none;
+                        final exRuns = exType == ExtraType.wide
+                            ? 1 + runOutRuns
+                            : (exType == ExtraType.noBall ? 1 : 0);
+                        final batRuns = isRunOut && exType != ExtraType.wide
+                            ? runOutRuns
+                            : 0;
+                        Navigator.pop(
+                          ctx,
+                          EditBallSave(
+                            runsOffBat: batRuns,
+                            extraType: exType,
+                            extraRuns: exRuns,
+                            isWicket: true,
+                            wicketType: wicketType,
+                            dismissedBatterId:
+                                isRunOut ? dismissedId : ball.strikerId,
+                            fielderId: needsFielder ? selectedFielderId : null,
+                          ),
+                        );
+                      },
+                      child: const Text('Save wicket'),
+                    ),
+                  ],
+
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: c.wicketRed,
+                      side: BorderSide(color: c.wicketRed),
+                      minimumSize: const Size.fromHeight(46),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: () async {
+                      final ok = await showDialog<bool>(
+                        context: ctx,
+                        builder: (dCtx) => AlertDialog(
+                          title: const Text('Remove this ball?'),
+                          content: Text(
+                            'Void delivery "${ball.shortMark}" and recalculate the scorecard?',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(dCtx, false),
+                              child: const Text('Cancel'),
+                            ),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: c.wicketRed,
+                                foregroundColor: c.onWicketRed,
+                              ),
+                              onPressed: () => Navigator.pop(dCtx, true),
+                              child: const Text('Remove'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (ok == true && ctx.mounted) {
+                        Navigator.pop(ctx, const EditBallDelete());
+                      }
+                    },
+                    icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                    label: const Text('Remove this ball from log'),
+                  ),
+                ],
+              ),
             ),
-          ],
-        ),
+          );
+        },
       );
     },
   );

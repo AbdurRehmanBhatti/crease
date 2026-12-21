@@ -42,31 +42,30 @@ class ScoringSyncPill extends StatelessWidget {
                   label: isSyncing
                       ? 'Syncing match to cloud'
                       : 'Saved offline, $unsyncedCount pending. Tap to retry sync.',
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(CreaseRadius.pill),
-                    onTap: isSyncing
-                        ? null
-                        : () {
-                            HapticFeedback.selectionClick();
-                            onRetry();
-                          },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 4,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 4,
+                    ),
+                    child: Material(
+                      color: c.pillMutedBg,
+                      shape: StadiumBorder(
+                        side: BorderSide(color: c.hairlineSubtle),
                       ),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: c.pillMutedBg,
-                          borderRadius:
-                              BorderRadius.circular(CreaseRadius.pill),
-                          border: Border.all(color: c.hairlineSubtle),
-                        ),
-                        child: Row(
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: isSyncing
+                            ? null
+                            : () {
+                                HapticFeedback.selectionClick();
+                                onRetry();
+                              },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 5,
+                          ),
+                          child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             if (isSyncing) ...[
@@ -122,6 +121,7 @@ class ScoringSyncPill extends StatelessWidget {
                           ],
                         ),
                       ),
+                    ),
                     ),
                   ),
                 ),
@@ -333,6 +333,29 @@ class ChaseOrRateStack extends StatelessWidget {
 
     if (innings.target != null && innings.runsNeeded != null) {
       final rrr = innings.requiredRunRate;
+      final isCritical =
+          (rrr != null && rrr >= 12.0) ||
+          (innings.ballsRemaining <= 6 && innings.runsNeeded! > 0);
+      final isHighPressure =
+          isCritical ||
+          (rrr != null && rrr >= 10.0) ||
+          innings.ballsRemaining <= 12;
+      final accentInk = isCritical
+          ? c.wicketRed
+          : isHighPressure
+              ? c.pitchGreen
+              : c.inkPrimary;
+      final badgeBg = isCritical
+          ? c.wicketRedSoft
+          : isHighPressure
+              ? c.pitchGreenSoft
+              : c.pillMutedBg;
+      final badgeBorder = isCritical
+          ? c.wicketRed.withValues(alpha: 0.35)
+          : isHighPressure
+              ? c.pitchGreen.withValues(alpha: 0.30)
+              : Colors.transparent;
+
       return Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -346,9 +369,9 @@ class ChaseOrRateStack extends StatelessWidget {
                 TextSpan(
                   text: '${innings.runsNeeded}',
                   style: creaseNumeralStyle(
-                    fontSize: 19,
+                    fontSize: isHighPressure ? 21 : 19,
                     fontWeight: FontWeight.w700,
-                    color: c.inkPrimary,
+                    color: accentInk,
                   ),
                 ),
               ],
@@ -366,7 +389,7 @@ class ChaseOrRateStack extends StatelessWidget {
                   style: creaseNumeralStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
-                    color: c.inkPrimary,
+                    color: isCritical ? c.wicketRed : c.inkPrimary,
                   ),
                 ),
                 TextSpan(
@@ -378,15 +401,18 @@ class ChaseOrRateStack extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
-              color: c.pillMutedBg,
+              color: badgeBg,
               borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: badgeBorder),
             ),
             child: Text(
               rrr == null ? 'RRR -' : 'RRR ${rrr.toStringAsFixed(1)}',
               style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: c.inkPrimary,
+                    color: accentInk,
+                    fontWeight:
+                        isHighPressure ? FontWeight.w700 : FontWeight.w600,
                     fontSize: 11.5,
                   ),
             ),
@@ -521,6 +547,7 @@ class OverTimeline extends StatelessWidget {
               ],
               for (final b in currentBalls)
                 Padding(
+                  key: ValueKey('ball-${b.id}'),
                   padding: const EdgeInsets.only(right: 7),
                   child: _BallCircle(
                     ball: b,
@@ -544,17 +571,20 @@ class OverTimeline extends StatelessWidget {
           ),
         ),
         if (recentWicket?.dismissalSummary(playerNamesById) != null) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
             decoration: BoxDecoration(
               color: c.wicketRedSoft,
               borderRadius: BorderRadius.circular(CreaseRadius.badge),
             ),
             child: Text(
               recentWicket!.dismissalSummary(playerNamesById)!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     color: c.wicketRed,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w600,
                   ),
             ),
@@ -591,7 +621,8 @@ class _BallCircle extends StatelessWidget {
       fg = c.pitchGreen;
     }
 
-    return Semantics(
+    final disableAnim = MediaQuery.disableAnimationsOf(context);
+    final circle = Semantics(
       button: true,
       label: 'Edit delivery ${ball.shortMark}',
       child: CreasePressable(
@@ -627,6 +658,22 @@ class _BallCircle extends StatelessWidget {
           ),
         ),
       ),
+    );
+
+    if (disableAnim) return circle;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey('pop-${ball.id}'),
+      tween: Tween<double>(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutBack,
+      builder: (_, t, child) => Opacity(
+        opacity: t.clamp(0.0, 1.0),
+        child: Transform.scale(
+          scale: 0.65 + 0.35 * t,
+          child: child,
+        ),
+      ),
+      child: circle,
     );
   }
 }

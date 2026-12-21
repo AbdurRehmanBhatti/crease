@@ -81,52 +81,91 @@ class MatchCompleteSheet extends StatelessWidget {
       ),
       fillColor: c.surfaceSheet,
       borderColor: c.hairline,
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: c.pitchGreenSoft,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  'FINAL',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: c.pitchGreen,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 10.5,
-                        letterSpacing: 0.7,
+          // High-contrast broadcast victory header
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            decoration: BoxDecoration(
+              color: c.heroSurface,
+              borderRadius: BorderRadius.circular(CreaseRadius.card - 2),
+              border: Border.all(color: c.heroHairline),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
                       ),
+                      decoration: BoxDecoration(
+                        color: c.heroAccentGreen.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.emoji_events_rounded,
+                            size: 12,
+                            color: CreaseColors.milestoneGoldDark,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'FINAL',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelMedium
+                                ?.copyWith(
+                                  color: c.heroAccentGreen,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 10.5,
+                                  letterSpacing: 0.8,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      state.config.formatLabel,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            color: c.heroInkSecondary,
+                            fontSize: 11,
+                          ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
+                const SizedBox(height: 8),
+                Text(
                   state.resultSummary ?? 'Match complete',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: c.heroInkPrimary,
+                        fontSize: 17,
                         fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
                       ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            scoresLine,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: creaseNumeralStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w500,
-              color: c.inkSecondary,
+                const SizedBox(height: 4),
+                Text(
+                  scoresLine,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: creaseNumeralStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    color: c.heroInkSecondary,
+                  ),
+                ),
+              ],
             ),
           ),
           if (mvp != null) ...[
@@ -138,43 +177,47 @@ class MatchCompleteSheet extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
-                  color: c.surfaceKey,
+                  color: c.milestoneGoldSoft,
                   borderRadius: BorderRadius.circular(CreaseRadius.control),
-                  border: Border.all(color: c.hairlineSubtle),
+                  border: Border.all(
+                    color: c.milestoneGold.withValues(alpha: 0.28),
+                  ),
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: c.pitchGreenSoft,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Icon(
-                        Icons.emoji_events_rounded,
-                        size: 18,
-                        color: c.pitchGreen,
-                      ),
+                    CreasePlayerAvatar(
+                      name: mvp.name,
+                      size: 36,
+                      highlighted: true,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            'PLAYER OF THE MATCH',
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelMedium
-                                ?.copyWith(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 0.6,
-                                  color: c.pitchGreen,
-                                ),
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.workspace_premium_rounded,
+                                size: 13,
+                                color: c.milestoneGold,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'PLAYER OF THE MATCH',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelMedium
+                                    ?.copyWith(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.6,
+                                      color: c.milestoneGold,
+                                    ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 1),
+                          const SizedBox(height: 2),
                           Row(
                             children: [
                               Flexible(
@@ -375,50 +418,78 @@ class InningsBreakSheet extends StatelessWidget {
       ),
       fillColor: c.surfaceSheet,
       borderColor: c.hairline,
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: c.pitchGreenSoft,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  isSuperOverBreak ? 'SUPER OVER' : 'INNINGS BREAK',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: c.pitchGreen,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 10.5,
-                        letterSpacing: 0.7,
+          // High-contrast broadcast innings break header
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+            decoration: BoxDecoration(
+              color: c.heroSurface,
+              borderRadius: BorderRadius.circular(CreaseRadius.card - 2),
+              border: Border.all(color: c.heroHairline),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
                       ),
+                      decoration: BoxDecoration(
+                        color: c.heroAccentGreen.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        isSuperOverBreak ? 'SUPER OVER' : 'INNINGS BREAK',
+                        style: Theme.of(context)
+                            .textTheme
+                            .labelMedium
+                            ?.copyWith(
+                              color: c.heroAccentGreen,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 10.5,
+                              letterSpacing: 0.8,
+                            ),
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      state.config.formatLabel,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            color: c.heroInkSecondary,
+                            fontSize: 11,
+                          ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
+                const SizedBox(height: 8),
+                Text(
                   headline,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: c.heroInkPrimary,
+                        fontSize: 17,
                         fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
                       ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '${inn.battingTeam} finished on ${inn.scoreText} (${inn.oversText} ov)',
-            style: creaseNumeralStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              color: c.inkSecondary,
+                const SizedBox(height: 4),
+                Text(
+                  '${inn.battingTeam} finished on ${inn.scoreText} (${inn.oversText} ov)',
+                  style: creaseNumeralStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    color: c.heroInkSecondary,
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 16),
@@ -628,34 +699,37 @@ class GlassScoringSheet extends StatelessWidget {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(CreaseRadius.control - 1),
-              child: Row(
-                children: [
-                  _ExtraSegment(
-                    label: 'Wide',
-                    onTap: () => onExtraTap(ExtraType.wide),
-                    onLongPress: onExtraLongPress == null
-                        ? null
-                        : () => onExtraLongPress!(ExtraType.wide),
-                  ),
-                  VerticalDivider(width: 1, color: c.hairline),
-                  _ExtraSegment(
-                    label: 'No ball',
-                    onTap: () => onExtraTap(ExtraType.noBall),
-                    onLongPress: onExtraLongPress == null
-                        ? null
-                        : () => onExtraLongPress!(ExtraType.noBall),
-                  ),
-                  VerticalDivider(width: 1, color: c.hairline),
-                  _ExtraSegment(
-                    label: 'Bye',
-                    onTap: () => onExtraTap(ExtraType.bye),
-                  ),
-                  VerticalDivider(width: 1, color: c.hairline),
-                  _ExtraSegment(
-                    label: 'Leg bye',
-                    onTap: () => onExtraTap(ExtraType.legBye),
-                  ),
-                ],
+              child: Material(
+                type: MaterialType.transparency,
+                child: Row(
+                  children: [
+                    _ExtraSegment(
+                      label: 'Wide',
+                      onTap: () => onExtraTap(ExtraType.wide),
+                      onLongPress: onExtraLongPress == null
+                          ? null
+                          : () => onExtraLongPress!(ExtraType.wide),
+                    ),
+                    VerticalDivider(width: 1, color: c.hairline),
+                    _ExtraSegment(
+                      label: 'No ball',
+                      onTap: () => onExtraTap(ExtraType.noBall),
+                      onLongPress: onExtraLongPress == null
+                          ? null
+                          : () => onExtraLongPress!(ExtraType.noBall),
+                    ),
+                    VerticalDivider(width: 1, color: c.hairline),
+                    _ExtraSegment(
+                      label: 'Bye',
+                      onTap: () => onExtraTap(ExtraType.bye),
+                    ),
+                    VerticalDivider(width: 1, color: c.hairline),
+                    _ExtraSegment(
+                      label: 'Leg bye',
+                      onTap: () => onExtraTap(ExtraType.legBye),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

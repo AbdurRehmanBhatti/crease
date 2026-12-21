@@ -51,16 +51,44 @@ class CreaseColors {
   static const Color pitchGreenSoftLight = Color(0xFFE6F4ED);
   static const Color pitchGreenSoftDark = Color(0xFF132D22);
 
-  static const Color wicketRed = Color(0xFFD63949);
+  static const Color wicketRed = Color(0xFFC22B3B);
   static const Color wicketRedDark = Color(0xFFEC5463);
   static const Color onWicketRedLight = Color(0xFFFFFFFF);
   static const Color onWicketRedDark = Color(0xFF1A0709);
-  static const Color wicketRedSoftLight = Color(0xFFFCEAEB);
+  static const Color wicketRedSoftLight = Color(0xFFFDF0F1);
   static const Color wicketRedSoftDark = Color(0xFF34181C);
 
   // Secondary chart ink (harmonized steel slate for multi-innings comparison)
   static const Color chartSecondaryLight = Color(0xFF3A5A78);
   static const Color chartSecondaryDark = Color(0xFF6B9AC4);
+
+  // Tier 1: Broadcast Hero Surface
+  // Light mode uses a crisp daylight pitch-mint tint with emerald border;
+  // dark mode uses an elevated obsidian broadcast anchor.
+  static const Color heroSurfaceLight = Color(0xFFF1F8F4);
+  static const Color heroSurfaceDark = Color(0xFF181E23);
+  static const Color heroSurfaceElevatedLight = Color(0xFFE3F1E9);
+  static const Color heroSurfaceElevatedDark = Color(0xFF232B32);
+  static const Color heroInkPrimaryLight = Color(0xFF0D1612);
+  static const Color heroInkPrimaryDark = Color(0xFFF6F8FA);
+  static const Color heroInkSecondaryLight = Color(0xFF4B5E55);
+  static const Color heroInkSecondaryDark = Color(0xFFA2ACB5);
+  static const Color heroHairlineLight = Color(0xFFC5E2D3);
+  static const Color heroHairlineDark = Color(0xFF2F3840);
+  static const Color heroAccentGreenLight = Color(0xFF0B7A4B);
+  static const Color heroAccentGreenDark = Color(0xFF20C27C);
+
+  // Tier 3: Recessed Metric Tray
+  static const Color surfaceRecessedLight = Color(0xFFEDF1F3);
+  static const Color surfaceRecessedDark = Color(0xFF111518);
+
+  // Semantic Milestone Gold (strictly reserved for MVP, 50/100 milestones & champions)
+  static const Color milestoneGoldLight = Color(0xFF8A5D0A);
+  static const Color milestoneGoldDark = Color(0xFFE5BA5C);
+  static const Color milestoneGoldSoftLight = Color(0xFFF9F2E2);
+  static const Color milestoneGoldSoftDark = Color(0xFF2E2616);
+  static const Color onMilestoneGoldLight = Color(0xFFFFFFFF);
+  static const Color onMilestoneGoldDark = Color(0xFF1A1405);
 }
 
 class CreaseThemeExtension extends ThemeExtension<CreaseThemeExtension> {
@@ -70,6 +98,13 @@ class CreaseThemeExtension extends ThemeExtension<CreaseThemeExtension> {
     required this.surfaceGlass,
     required this.surfaceSheet,
     required this.surfaceKey,
+    required this.surfaceRecessed,
+    required this.heroSurface,
+    required this.heroSurfaceElevated,
+    required this.heroInkPrimary,
+    required this.heroInkSecondary,
+    required this.heroHairline,
+    required this.heroAccentGreen,
     required this.inkPrimary,
     required this.inkSecondary,
     required this.hairline,
@@ -81,6 +116,9 @@ class CreaseThemeExtension extends ThemeExtension<CreaseThemeExtension> {
     required this.wicketRed,
     required this.onWicketRed,
     required this.wicketRedSoft,
+    required this.milestoneGold,
+    required this.milestoneGoldSoft,
+    required this.onMilestoneGold,
     required this.chartSecondary,
   });
 
@@ -89,6 +127,13 @@ class CreaseThemeExtension extends ThemeExtension<CreaseThemeExtension> {
   final Color surfaceGlass;
   final Color surfaceSheet;
   final Color surfaceKey;
+  final Color surfaceRecessed;
+  final Color heroSurface;
+  final Color heroSurfaceElevated;
+  final Color heroInkPrimary;
+  final Color heroInkSecondary;
+  final Color heroHairline;
+  final Color heroAccentGreen;
   final Color inkPrimary;
   final Color inkSecondary;
   final Color hairline;
@@ -100,6 +145,9 @@ class CreaseThemeExtension extends ThemeExtension<CreaseThemeExtension> {
   final Color wicketRed;
   final Color onWicketRed;
   final Color wicketRedSoft;
+  final Color milestoneGold;
+  final Color milestoneGoldSoft;
+  final Color onMilestoneGold;
   final Color chartSecondary;
 
   static const CreaseThemeExtension light = CreaseThemeExtension(
@@ -108,6 +156,13 @@ class CreaseThemeExtension extends ThemeExtension<CreaseThemeExtension> {
     surfaceGlass: CreaseColors.surfaceGlassLight,
     surfaceSheet: CreaseColors.surfaceSheetLight,
     surfaceKey: CreaseColors.surfaceKeyLight,
+    surfaceRecessed: CreaseColors.surfaceRecessedLight,
+    heroSurface: CreaseColors.heroSurfaceLight,
+    heroSurfaceElevated: CreaseColors.heroSurfaceElevatedLight,
+    heroInkPrimary: CreaseColors.heroInkPrimaryLight,
+    heroInkSecondary: CreaseColors.heroInkSecondaryLight,
+    heroHairline: CreaseColors.heroHairlineLight,
+    heroAccentGreen: CreaseColors.heroAccentGreenLight,
     inkPrimary: CreaseColors.inkPrimaryLight,
     inkSecondary: CreaseColors.inkSecondaryLight,
     hairline: CreaseColors.hairlineLight,
@@ -119,6 +174,9 @@ class CreaseThemeExtension extends ThemeExtension<CreaseThemeExtension> {
     wicketRed: CreaseColors.wicketRed,
     onWicketRed: CreaseColors.onWicketRedLight,
     wicketRedSoft: CreaseColors.wicketRedSoftLight,
+    milestoneGold: CreaseColors.milestoneGoldLight,
+    milestoneGoldSoft: CreaseColors.milestoneGoldSoftLight,
+    onMilestoneGold: CreaseColors.onMilestoneGoldLight,
     chartSecondary: CreaseColors.chartSecondaryLight,
   );
 
@@ -128,6 +186,13 @@ class CreaseThemeExtension extends ThemeExtension<CreaseThemeExtension> {
     surfaceGlass: CreaseColors.surfaceGlassDark,
     surfaceSheet: CreaseColors.surfaceSheetDark,
     surfaceKey: CreaseColors.surfaceKeyDark,
+    surfaceRecessed: CreaseColors.surfaceRecessedDark,
+    heroSurface: CreaseColors.heroSurfaceDark,
+    heroSurfaceElevated: CreaseColors.heroSurfaceElevatedDark,
+    heroInkPrimary: CreaseColors.heroInkPrimaryDark,
+    heroInkSecondary: CreaseColors.heroInkSecondaryDark,
+    heroHairline: CreaseColors.heroHairlineDark,
+    heroAccentGreen: CreaseColors.heroAccentGreenDark,
     inkPrimary: CreaseColors.inkPrimaryDark,
     inkSecondary: CreaseColors.inkSecondaryDark,
     hairline: CreaseColors.hairlineDark,
@@ -139,6 +204,9 @@ class CreaseThemeExtension extends ThemeExtension<CreaseThemeExtension> {
     wicketRed: CreaseColors.wicketRedDark,
     onWicketRed: CreaseColors.onWicketRedDark,
     wicketRedSoft: CreaseColors.wicketRedSoftDark,
+    milestoneGold: CreaseColors.milestoneGoldDark,
+    milestoneGoldSoft: CreaseColors.milestoneGoldSoftDark,
+    onMilestoneGold: CreaseColors.onMilestoneGoldDark,
     chartSecondary: CreaseColors.chartSecondaryDark,
   );
 
@@ -149,6 +217,13 @@ class CreaseThemeExtension extends ThemeExtension<CreaseThemeExtension> {
     Color? surfaceGlass,
     Color? surfaceSheet,
     Color? surfaceKey,
+    Color? surfaceRecessed,
+    Color? heroSurface,
+    Color? heroSurfaceElevated,
+    Color? heroInkPrimary,
+    Color? heroInkSecondary,
+    Color? heroHairline,
+    Color? heroAccentGreen,
     Color? inkPrimary,
     Color? inkSecondary,
     Color? hairline,
@@ -160,6 +235,9 @@ class CreaseThemeExtension extends ThemeExtension<CreaseThemeExtension> {
     Color? wicketRed,
     Color? onWicketRed,
     Color? wicketRedSoft,
+    Color? milestoneGold,
+    Color? milestoneGoldSoft,
+    Color? onMilestoneGold,
     Color? chartSecondary,
   }) {
     return CreaseThemeExtension(
@@ -168,6 +246,13 @@ class CreaseThemeExtension extends ThemeExtension<CreaseThemeExtension> {
       surfaceGlass: surfaceGlass ?? this.surfaceGlass,
       surfaceSheet: surfaceSheet ?? this.surfaceSheet,
       surfaceKey: surfaceKey ?? this.surfaceKey,
+      surfaceRecessed: surfaceRecessed ?? this.surfaceRecessed,
+      heroSurface: heroSurface ?? this.heroSurface,
+      heroSurfaceElevated: heroSurfaceElevated ?? this.heroSurfaceElevated,
+      heroInkPrimary: heroInkPrimary ?? this.heroInkPrimary,
+      heroInkSecondary: heroInkSecondary ?? this.heroInkSecondary,
+      heroHairline: heroHairline ?? this.heroHairline,
+      heroAccentGreen: heroAccentGreen ?? this.heroAccentGreen,
       inkPrimary: inkPrimary ?? this.inkPrimary,
       inkSecondary: inkSecondary ?? this.inkSecondary,
       hairline: hairline ?? this.hairline,
@@ -179,6 +264,9 @@ class CreaseThemeExtension extends ThemeExtension<CreaseThemeExtension> {
       wicketRed: wicketRed ?? this.wicketRed,
       onWicketRed: onWicketRed ?? this.onWicketRed,
       wicketRedSoft: wicketRedSoft ?? this.wicketRedSoft,
+      milestoneGold: milestoneGold ?? this.milestoneGold,
+      milestoneGoldSoft: milestoneGoldSoft ?? this.milestoneGoldSoft,
+      onMilestoneGold: onMilestoneGold ?? this.onMilestoneGold,
       chartSecondary: chartSecondary ?? this.chartSecondary,
     );
   }
@@ -192,6 +280,15 @@ class CreaseThemeExtension extends ThemeExtension<CreaseThemeExtension> {
       surfaceGlass: Color.lerp(surfaceGlass, other.surfaceGlass, t)!,
       surfaceSheet: Color.lerp(surfaceSheet, other.surfaceSheet, t)!,
       surfaceKey: Color.lerp(surfaceKey, other.surfaceKey, t)!,
+      surfaceRecessed: Color.lerp(surfaceRecessed, other.surfaceRecessed, t)!,
+      heroSurface: Color.lerp(heroSurface, other.heroSurface, t)!,
+      heroSurfaceElevated:
+          Color.lerp(heroSurfaceElevated, other.heroSurfaceElevated, t)!,
+      heroInkPrimary: Color.lerp(heroInkPrimary, other.heroInkPrimary, t)!,
+      heroInkSecondary:
+          Color.lerp(heroInkSecondary, other.heroInkSecondary, t)!,
+      heroHairline: Color.lerp(heroHairline, other.heroHairline, t)!,
+      heroAccentGreen: Color.lerp(heroAccentGreen, other.heroAccentGreen, t)!,
       inkPrimary: Color.lerp(inkPrimary, other.inkPrimary, t)!,
       inkSecondary: Color.lerp(inkSecondary, other.inkSecondary, t)!,
       hairline: Color.lerp(hairline, other.hairline, t)!,
@@ -203,6 +300,10 @@ class CreaseThemeExtension extends ThemeExtension<CreaseThemeExtension> {
       wicketRed: Color.lerp(wicketRed, other.wicketRed, t)!,
       onWicketRed: Color.lerp(onWicketRed, other.onWicketRed, t)!,
       wicketRedSoft: Color.lerp(wicketRedSoft, other.wicketRedSoft, t)!,
+      milestoneGold: Color.lerp(milestoneGold, other.milestoneGold, t)!,
+      milestoneGoldSoft:
+          Color.lerp(milestoneGoldSoft, other.milestoneGoldSoft, t)!,
+      onMilestoneGold: Color.lerp(onMilestoneGold, other.onMilestoneGold, t)!,
       chartSecondary: Color.lerp(chartSecondary, other.chartSecondary, t)!,
     );
   }
@@ -356,7 +457,7 @@ class CreaseTheme {
         fontWeight: FontWeight.w500,
       ),
       hintStyle: GoogleFonts.plusJakartaSans(
-        color: ext.inkSecondary.withValues(alpha: 0.72),
+        color: ext.inkSecondary,
         fontSize: 14,
       ),
     );

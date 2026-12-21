@@ -15,6 +15,8 @@ class TournamentStandingsTab extends StatelessWidget {
     required this.onAddTeams,
     required this.onTapFixture,
     required this.onUnlockKnockoutsEarly,
+    this.onTapTeam,
+    this.onTapMvp,
     this.readOnly = false,
   });
 
@@ -24,6 +26,8 @@ class TournamentStandingsTab extends StatelessWidget {
   final VoidCallback onAddTeams;
   final ValueChanged<ScheduledFixture> onTapFixture;
   final VoidCallback onUnlockKnockoutsEarly;
+  final ValueChanged<PointsTableRow>? onTapTeam;
+  final VoidCallback? onTapMvp;
   final bool readOnly;
 
   @override
@@ -73,6 +77,7 @@ class TournamentStandingsTab extends StatelessWidget {
           TournamentChampionBanner(
             champion: overview.champion!,
             mvp: tournamentMvp,
+            onTapMvp: onTapMvp,
           ),
           const SizedBox(height: 14),
         ],
@@ -181,8 +186,11 @@ class TournamentStandingsTab extends StatelessWidget {
                   row: standings[i],
                   isQualified: i < overview.qualifiersCount &&
                       standings[i].played > 0,
+                  onTap: onTapTeam != null
+                      ? () => onTapTeam!(standings[i])
+                      : null,
                 ),
-                if (i != standings.length - 1) const Divider(height: 14),
+                if (i != standings.length - 1) const Divider(height: 10),
               ],
             ],
           ),
@@ -248,11 +256,13 @@ class _StandingsRowWidget extends StatelessWidget {
     required this.rank,
     required this.row,
     required this.isQualified,
+    this.onTap,
   });
 
   final int rank;
   final PointsTableRow row;
   final bool isQualified;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -263,108 +273,131 @@ class _StandingsRowWidget extends StatelessWidget {
             ? c.wicketRed
             : c.inkSecondary;
 
+    final rowContent = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          Container(
+            width: 3,
+            height: 20,
+            margin: const EdgeInsetsDirectional.only(end: 6),
+            decoration: BoxDecoration(
+              color: isQualified ? c.pitchGreen : Colors.transparent,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          SizedBox(
+            width: 18,
+            child: Text(
+              '$rank',
+              style: creaseNumeralStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: isQualified ? c.pitchGreen : c.inkSecondary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    row.teamName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          fontWeight:
+                              isQualified ? FontWeight.w600 : FontWeight.w500,
+                        ),
+                  ),
+                ),
+                if (onTap != null) ...[
+                  const SizedBox(width: 2),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 14,
+                    color: c.inkSecondary.withValues(alpha: 0.6),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          SizedBox(
+            width: 24,
+            child: Text(
+              '${row.played}',
+              textAlign: TextAlign.end,
+              style: creaseNumeralStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: c.inkPrimary,
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 24,
+            child: Text(
+              '${row.won}',
+              textAlign: TextAlign.end,
+              style: creaseNumeralStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: c.inkPrimary,
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 24,
+            child: Text(
+              '${row.lost}',
+              textAlign: TextAlign.end,
+              style: creaseNumeralStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: c.inkSecondary,
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 28,
+            child: Text(
+              '${row.points}',
+              textAlign: TextAlign.end,
+              style: creaseNumeralStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: c.inkPrimary,
+              ),
+            ),
+          ),
+          SizedBox(
+            width: 48,
+            child: Text(
+              row.nrrText,
+              textAlign: TextAlign.end,
+              style: creaseNumeralStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: nrrColor,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
     return Semantics(
+      button: onTap != null,
       label:
           'Rank $rank, ${row.teamName}${isQualified ? ', in qualification zone' : ''}, ${row.played} played, ${row.won} won, ${row.lost} lost, ${row.points} points, net run rate ${row.nrrText}',
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          children: [
-            Container(
-              width: 3,
-              height: 20,
-              margin: const EdgeInsetsDirectional.only(end: 6),
-              decoration: BoxDecoration(
-                color: isQualified ? c.pitchGreen : Colors.transparent,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            SizedBox(
-              width: 18,
-              child: Text(
-                '$rank',
-                style: creaseNumeralStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  color: isQualified ? c.pitchGreen : c.inkSecondary,
-                ),
-              ),
-            ),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Text(
-                row.teamName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      fontWeight:
-                          isQualified ? FontWeight.w600 : FontWeight.w500,
-                    ),
-              ),
-            ),
-            SizedBox(
-              width: 24,
-              child: Text(
-                '${row.played}',
-                textAlign: TextAlign.end,
-                style: creaseNumeralStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: c.inkPrimary,
-                ),
-              ),
-            ),
-            SizedBox(
-              width: 24,
-              child: Text(
-                '${row.won}',
-                textAlign: TextAlign.end,
-                style: creaseNumeralStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: c.inkPrimary,
-                ),
-              ),
-            ),
-            SizedBox(
-              width: 24,
-              child: Text(
-                '${row.lost}',
-                textAlign: TextAlign.end,
-                style: creaseNumeralStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: c.inkSecondary,
-                ),
-              ),
-            ),
-            SizedBox(
-              width: 28,
-              child: Text(
-                '${row.points}',
-                textAlign: TextAlign.end,
-                style: creaseNumeralStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: c.inkPrimary,
-                ),
-              ),
-            ),
-            SizedBox(
-              width: 48,
-              child: Text(
-                row.nrrText,
-                textAlign: TextAlign.end,
-                style: creaseNumeralStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: nrrColor,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+      child: onTap != null
+          ? InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(CreaseRadius.badge),
+              child: rowContent,
+            )
+          : rowContent,
     );
   }
 }

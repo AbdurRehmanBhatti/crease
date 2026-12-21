@@ -43,32 +43,36 @@ class LiveBroadcastToggleTile extends StatelessWidget {
       toggled: isPublic,
       enabled: !busy,
       label: 'Show on Live tab. $subtitle',
-      child: InkWell(
-        borderRadius: BorderRadius.circular(CreaseRadius.control),
-        onTap: busy
-            ? null
-            : () {
-                HapticFeedback.selectionClick();
-                onChanged(!isPublic);
-              },
-        child: AnimatedContainer(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 160),
-          curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-          decoration: BoxDecoration(
+      child: AnimatedContainer(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 160),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+          color: isPublic
+              ? c.pitchGreenSoft.withValues(alpha: 0.55)
+              : (fillColor ?? c.surfaceKey),
+          borderRadius: BorderRadius.circular(CreaseRadius.control),
+          border: Border.all(
             color: isPublic
-                ? c.pitchGreenSoft.withValues(alpha: 0.55)
-                : (fillColor ?? c.surfaceKey),
-            borderRadius: BorderRadius.circular(CreaseRadius.control),
-            border: Border.all(
-              color: isPublic
-                  ? c.pitchGreen.withValues(alpha: 0.45)
-                  : c.hairline,
-            ),
+                ? c.pitchGreen.withValues(alpha: 0.45)
+                : c.hairline,
           ),
-          child: Row(
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(CreaseRadius.control),
+            onTap: busy
+                ? null
+                : () {
+                    HapticFeedback.selectionClick();
+                    onChanged(!isPublic);
+                  },
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+              child: Row(
             children: [
               Container(
                 width: 34,
@@ -141,6 +145,8 @@ class LiveBroadcastToggleTile extends StatelessWidget {
                   },
                 ),
             ],
+              ),
+            ),
           ),
         ),
       ),

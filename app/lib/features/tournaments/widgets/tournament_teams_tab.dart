@@ -18,6 +18,7 @@ class TournamentTeamsTab extends StatefulWidget {
     required this.onAddPlayer,
     required this.onRenamePlayer,
     required this.onRemovePlayer,
+    this.onOpenTeam,
     this.readOnly = false,
   });
 
@@ -29,6 +30,7 @@ class TournamentTeamsTab extends StatefulWidget {
   final ValueChanged<String> onAddPlayer;
   final void Function(String teamName, String playerName) onRenamePlayer;
   final void Function(String teamName, String playerName) onRemovePlayer;
+  final ValueChanged<String>? onOpenTeam;
   final bool readOnly;
 
   @override
@@ -185,6 +187,16 @@ class _TournamentTeamsTabState extends State<TournamentTeamsTab> {
                           ],
                         ),
                       ),
+                      if (widget.onOpenTeam != null)
+                        IconButton(
+                          tooltip: 'Open team hub',
+                          icon: Icon(
+                            Icons.open_in_new_rounded,
+                            size: 18,
+                            color: c.inkSecondary,
+                          ),
+                          onPressed: () => widget.onOpenTeam!(team),
+                        ),
                       if (!widget.readOnly)
                         TextButton.icon(
                           onPressed: () => widget.onAddPlayer(team),

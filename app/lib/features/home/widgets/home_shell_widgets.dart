@@ -102,7 +102,7 @@ class HomeHeaderSliver extends StatelessWidget {
               message: 'Profile & account',
               child: CreasePressable(
                 onTap: onOpenProfile,
-                borderRadius: BorderRadius.circular(CreaseRadius.control),
+                borderRadius: BorderRadius.circular(999),
                 scale: 0.94,
                 child: SizedBox(
                   width: 48,
@@ -116,17 +116,13 @@ class HomeHeaderSliver extends StatelessWidget {
                           height: 42,
                           decoration: BoxDecoration(
                             color: c.surfaceGlass,
-                            borderRadius:
-                                BorderRadius.circular(CreaseRadius.control),
+                            shape: BoxShape.circle,
                             border: Border.all(color: c.hairline),
                           ),
                           alignment: Alignment.center,
                           child: (profile.avatarUrl != null &&
                                   profile.avatarUrl!.isNotEmpty)
-                              ? ClipRRect(
-                                  borderRadius: BorderRadius.circular(
-                                    CreaseRadius.control - 1,
-                                  ),
+                              ? ClipOval(
                                   child: Image.network(
                                     profile.avatarUrl!,
                                     width: double.infinity,
@@ -208,87 +204,95 @@ class CreaseBottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
     return Container(
       decoration: BoxDecoration(
         color: c.surfaceSheet,
         border: Border(top: BorderSide(color: c.hairlineSubtle, width: 1)),
       ),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: 62,
-          child: Row(
-            children: [
-              for (var i = 0; i < _items.length; i++)
-                Expanded(
-                  child: InkWell(
-                    onTap: () => onSelect(i),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 160),
-                          curve: Curves.easeOutCubic,
-                          width: selectedIndex == i ? 20 : 0,
-                          height: 2.5,
-                          margin: const EdgeInsets.only(bottom: 5),
-                          decoration: BoxDecoration(
-                            color: c.pitchGreen,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                        Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            Icon(
-                              selectedIndex == i
-                                  ? _items[i].activeIcon
-                                  : _items[i].icon,
-                              size: 22,
-                              color: selectedIndex == i
-                                  ? c.pitchGreen
-                                  : c.inkSecondary,
+      child: Material(
+        type: MaterialType.transparency,
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 62,
+            child: Row(
+              children: [
+                for (var i = 0; i < _items.length; i++)
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => onSelect(i),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          AnimatedContainer(
+                            duration: disableAnimations
+                                ? Duration.zero
+                                : const Duration(milliseconds: 160),
+                            curve: Curves.easeOutCubic,
+                            width: selectedIndex == i ? 20 : 0,
+                            height: 2.5,
+                            margin: const EdgeInsets.only(bottom: 5),
+                            decoration: BoxDecoration(
+                              color: c.pitchGreen,
+                              borderRadius: BorderRadius.circular(2),
                             ),
-                            if (i == 1 && hasActiveLive && selectedIndex != 1)
-                              Positioned(
-                                right: -3,
-                                top: -2,
-                                child: Container(
-                                  width: 8,
-                                  height: 8,
-                                  decoration: BoxDecoration(
-                                    color: c.pitchGreen,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: c.surfaceSheet,
-                                      width: 1.5,
+                          ),
+                          Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Icon(
+                                selectedIndex == i
+                                    ? _items[i].activeIcon
+                                    : _items[i].icon,
+                                size: 22,
+                                color: selectedIndex == i
+                                    ? c.pitchGreen
+                                    : c.inkSecondary,
+                              ),
+                              if (i == 1 && hasActiveLive && selectedIndex != 1)
+                                Positioned(
+                                  right: -3,
+                                  top: -2,
+                                  child: Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: BoxDecoration(
+                                      color: c.pitchGreen,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: c.surfaceSheet,
+                                        width: 1.5,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          _items[i].label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              Theme.of(context).textTheme.labelMedium?.copyWith(
-                                    fontSize: 11,
-                                    color: selectedIndex == i
-                                        ? c.pitchGreen
-                                        : c.inkSecondary,
-                                    fontWeight: selectedIndex == i
-                                        ? FontWeight.w700
-                                        : FontWeight.w500,
-                                  ),
-                        ),
-                      ],
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            _items[i].label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelMedium
+                                ?.copyWith(
+                                  fontSize: 11,
+                                  color: selectedIndex == i
+                                      ? c.pitchGreen
+                                      : c.inkSecondary,
+                                  fontWeight: selectedIndex == i
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

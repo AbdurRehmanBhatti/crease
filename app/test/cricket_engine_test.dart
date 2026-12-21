@@ -2,6 +2,7 @@ import 'package:crease/data/sample_match.dart';
 import 'package:crease/domain/cricket_engine.dart';
 import 'package:crease/domain/models.dart';
 import 'package:crease/domain/stats_engine.dart';
+import 'package:crease/features/scoring/sheets/scoring_action_sheets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -466,6 +467,109 @@ void main() {
       expect(aliEntries.length, 2);
       expect(aliEntries.firstWhere((s) => s.playerId == aliClubA).runs, 4);
       expect(aliEntries.firstWhere((s) => s.playerId == aliClubB).runsConceded, 4);
+    });
+  });
+
+  group('Any-ball editing (EditBallSave + clearWicket)', () {
+    test('converting a wicket ball back to fair runs clears stale dismissal fields', () {
+      final wicketBall = BallEvent(
+        id: 'b-wkt',
+        matchId: 'm-edit',
+        inningsNumber: 1,
+        sequenceNumber: 2,
+        strikerId: 'ali',
+        nonStrikerId: 'bilal',
+        bowlerId: 'zain',
+        isWicket: true,
+        wicketType: WicketType.caught,
+        dismissedBatterId: 'ali',
+        fielderId: 'kamran',
+        nextBatterId: 'saad',
+        createdAt: DateTime(2026),
+      );
+
+      final edited = const EditBallSave(
+        runsOffBat: 4,
+        extraType: ExtraType.none,
+        extraRuns: 0,
+        isWicket: false,
+      ).applyTo(wicketBall);
+
+      expect(edited.isWicket, isFalse);
+      expect(edited.runsOffBat, 4);
+      expect(edited.wicketType, isNull);
+      expect(edited.dismissedBatterId, isNull);
+      expect(edited.fielderId, isNull);
+      expect(edited.nextBatterId, isNull);
+    });
+
+    test('editing a fair ball into a Wide or Wicket recalculates CricketEngine cleanly', () {
+      final cfg = MatchConfig(
+        id: 'm-edit-recalc',
+        teamA: 'Alpha',
+        teamB: 'Beta',
+        oversLimit: 2,
+        formatLabel: '2OV',
+        battingFirstSide: MatchSide.a,
+        openingStriker1Id: 'ali',
+        openingNonStriker1Id: 'bilal',
+        openingBowler1Id: 'zain',
+        adHocPlayers: names,
+        createdAt: DateTime(2026),
+      );
+      final fairBall = BallEvent(
+        id: 'b-1',
+        matchId: cfg.id,
+        inningsNumber: 1,
+        sequenceNumber: 1,
+        strikerId: 'ali',
+        nonStrikerId: 'bilal',
+        bowlerId: 'zain',
+        runsOffBat: 1,
+        createdAt: DateTime(2026),
+      );
+
+      // Edit to Wide (+1 additional = 2 total wide runs, 0 legal balls)
+      final asWide = const EditBallSave(
+        runsOffBat: 0,
+        extraType: ExtraType.wide,
+        extraRuns: 2,
+        isWicket: false,
+      ).applyTo(fairBall);
+      final wideState = CricketEngine.derive(cfg, [asWide]);
+      expect(wideState.innings1.totalRuns, 2);
+      expect(wideState.innings1.wides, 2);
+      expect(wideState.innings1.legalBalls, 0);
+
+      // Edit to Caught wicket with fielder
+      final asWicket = const EditBallSave(
+        runsOffBat: 0,
+        extraType: ExtraType.none,
+        extraRuns: 0,
+        isWicket: true,
+        wicketType: WicketType.caught,
+        dismissedBatterId: 'ali',
+        fielderId: 'kamran',
+      ).applyTo(fairBall);
+      final wktState = CricketEngine.derive(cfg, [asWicket]);
+      expect(wktState.innings1.wickets, 1);
+      expect(wktState.innings1.legalBalls, 1);
+      expect(asWicket.fielderId, 'kamran');
+
+      // Clearing fielder on an existing wicket preserves nextBatterId
+      final existingWkt = asWicket.copyWith(nextBatterId: 'saad');
+      final clearedFielder = const EditBallSave(
+        runsOffBat: 0,
+        extraType: ExtraType.none,
+        extraRuns: 0,
+        isWicket: true,
+        wicketType: WicketType.bowled,
+        dismissedBatterId: 'ali',
+        fielderId: null,
+      ).applyTo(existingWkt);
+      expect(clearedFielder.fielderId, isNull);
+      expect(clearedFielder.wicketType, WicketType.bowled);
+      expect(clearedFielder.nextBatterId, 'saad');
     });
   });
 }

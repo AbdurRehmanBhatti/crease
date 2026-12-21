@@ -74,7 +74,9 @@ class ScorecardInningsSwitcher extends StatelessWidget {
                     onSelect(inn.inningsNumber);
                     Scrollable.ensureVisible(
                       chipCtx,
-                      duration: const Duration(milliseconds: 240),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 240),
                       curve: Curves.easeOutCubic,
                       alignment: 0.5,
                     );
@@ -90,12 +92,19 @@ class ScorecardInningsSwitcher extends StatelessWidget {
 
 /// Small ball outcome circle used in the Overs timeline.
 class ScorecardSmallBallBadge extends StatelessWidget {
-  const ScorecardSmallBallBadge({super.key, required this.ball});
+  const ScorecardSmallBallBadge({
+    super.key,
+    required this.ball,
+    this.isSelected = false,
+  });
+
   final BallEvent ball;
+  final bool isSelected;
 
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final isBoundary =
         !ball.isWicket && (ball.runsOffBat == 4 || ball.runsOffBat == 6);
     Color bg = c.surfaceKey;
@@ -104,28 +113,46 @@ class ScorecardSmallBallBadge extends StatelessWidget {
     if (ball.isWicket) {
       bg = c.wicketRed;
       border = c.wicketRed;
-      fg = Colors.white;
+      fg = c.onWicketRed;
     } else if (isBoundary) {
       bg = c.pitchGreenSoft;
       border = c.pitchGreen;
       fg = c.pitchGreen;
     }
 
-    return Container(
-      width: 32,
-      height: 32,
+    return AnimatedContainer(
+      duration:
+          disableAnimations ? Duration.zero : const Duration(milliseconds: 150),
+      curve: Curves.easeOutCubic,
+      width: 34,
+      height: 34,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: bg,
         shape: BoxShape.circle,
-        border: Border.all(color: border),
+        border: Border.all(
+          color: isSelected
+              ? (ball.isWicket ? c.inkPrimary : c.pitchGreen)
+              : border,
+          width: isSelected ? 2 : 1,
+        ),
+        boxShadow: isSelected
+            ? [
+                BoxShadow(
+                  color: (ball.isWicket ? c.wicketRed : c.pitchGreen)
+                      .withValues(alpha: 0.24),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ]
+            : null,
       ),
       child: Text(
         ball.shortMark,
         style: Theme.of(context).textTheme.labelMedium?.copyWith(
               color: fg,
               fontSize: ball.shortMark.length > 2 ? 10 : 12,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
             ),
       ),
     );

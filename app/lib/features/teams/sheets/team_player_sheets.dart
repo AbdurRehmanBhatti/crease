@@ -368,9 +368,10 @@ extension _TeamDetailSheets on _TeamDetailScreenState {
                   FilledButton(
                     style: FilledButton.styleFrom(
                       backgroundColor: c.wicketRed,
+                      foregroundColor: c.onWicketRed,
                       disabledBackgroundColor: isLeaving ? c.wicketRed : null,
                       disabledForegroundColor:
-                          isLeaving ? Colors.white : null,
+                          isLeaving ? c.onWicketRed : null,
                     ),
                     onPressed: isLeaving
                         ? null
@@ -798,7 +799,7 @@ extension _TeamDetailSheets on _TeamDetailScreenState {
                               labelStyle: TextStyle(
                                 fontSize: 12.5,
                                 color: designation == d
-                                    ? Colors.white
+                                    ? c.onPitchGreen
                                     : c.inkPrimary,
                                 fontWeight: designation == d
                                     ? FontWeight.w600
@@ -842,7 +843,7 @@ extension _TeamDetailSheets on _TeamDetailScreenState {
                               selectedColor: c.pitchGreen,
                               labelStyle: TextStyle(
                                 fontSize: 12.5,
-                                color: role == r ? Colors.white : c.inkPrimary,
+                                color: role == r ? c.onPitchGreen : c.inkPrimary,
                                 fontWeight: role == r
                                     ? FontWeight.w600
                                     : FontWeight.w500,

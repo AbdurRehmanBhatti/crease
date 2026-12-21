@@ -83,9 +83,12 @@ class _MatchRulesSectionState extends State<MatchRulesSection> {
               : c.hairline,
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
           InkWell(
             borderRadius: BorderRadius.circular(CreaseRadius.control),
             onTap: () {
@@ -322,6 +325,7 @@ class _MatchRulesSectionState extends State<MatchRulesSection> {
                 : const SizedBox.shrink(),
           ),
         ],
+        ),
       ),
     );
   }

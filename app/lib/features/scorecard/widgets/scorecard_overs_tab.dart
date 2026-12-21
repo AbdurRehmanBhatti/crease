@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../domain/models.dart';
 import '../../../theme/crease_theme.dart';
+import '../../../widgets/crease_ui.dart';
 import '../../../widgets/glass_surface.dart';
 import 'scorecard_shared_widgets.dart';
 
 /// Over-by-over timeline tab inside `ScorecardScreen`.
-class ScorecardOversTab extends StatelessWidget {
+/// Tap any ball circle to inspect the exact delivery readout inline.
+class ScorecardOversTab extends StatefulWidget {
   const ScorecardOversTab({
     super.key,
     required this.state,
@@ -14,6 +17,7 @@ class ScorecardOversTab extends StatelessWidget {
     required this.hasBothInnings,
     required this.selectedInnings,
     required this.onSelectInnings,
+    this.onEditBall,
   });
 
   final DerivedMatchState state;
@@ -21,21 +25,73 @@ class ScorecardOversTab extends StatelessWidget {
   final bool hasBothInnings;
   final int selectedInnings;
   final ValueChanged<int> onSelectInnings;
+  final ValueChanged<BallEvent>? onEditBall;
+
+  @override
+  State<ScorecardOversTab> createState() => _ScorecardOversTabState();
+}
+
+class _ScorecardOversTabState extends State<ScorecardOversTab> {
+  String? _selectedBallId;
+
+  @override
+  void didUpdateWidget(covariant ScorecardOversTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedInnings != widget.selectedInnings) {
+      _selectedBallId = null;
+    }
+  }
+
+  String _describeBall(OverSummary ov, int indexInOver, BallEvent b) {
+    final names = widget.state.resolvedPlayerNames;
+    final bowler = names[b.bowlerId] ?? ov.bowler;
+    final batter = names[b.strikerId] ?? 'Batter';
+
+    var legalCount = 0;
+    for (var i = 0; i <= indexInOver; i++) {
+      if (ov.balls[i].isLegalDelivery) legalCount++;
+    }
+    final ballNo = '${ov.overNumber - 1}.${legalCount.clamp(1, 6)}';
+
+    final String outcome;
+    if (b.isWicket) {
+      final summary = b.dismissalSummary(names);
+      outcome = summary ?? (b.wicketType?.label ?? 'Wicket');
+    } else if (b.extraType != ExtraType.none) {
+      final extraName = b.extraType.displayLabel;
+      final runLabel = b.totalRuns == 1 ? '1 run' : '${b.totalRuns} runs';
+      outcome = '$extraName · $runLabel';
+    } else if (b.runsOffBat == 6) {
+      outcome = 'SIX (6 runs)';
+    } else if (b.runsOffBat == 4) {
+      outcome = 'FOUR (4 runs)';
+    } else if (b.runsOffBat == 0) {
+      outcome = 'Dot ball';
+    } else {
+      outcome = b.runsOffBat == 1 ? '1 run' : '${b.runsOffBat} runs';
+    }
+
+    return '$ballNo · $bowler to $batter · $outcome';
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
-    final nonEmptyOvers =
-        innings.overs.where((o) => o.balls.isNotEmpty).toList().reversed.toList();
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final nonEmptyOvers = widget.innings.overs
+        .where((o) => o.balls.isNotEmpty)
+        .toList()
+        .reversed
+        .toList();
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
       children: [
-        if (hasBothInnings) ...[
+        if (widget.hasBothInnings) ...[
           ScorecardInningsSwitcher(
-            state: state,
-            selectedInnings: selectedInnings,
-            onSelect: onSelectInnings,
+            state: widget.state,
+            selectedInnings: widget.selectedInnings,
+            onSelect: widget.onSelectInnings,
           ),
           const SizedBox(height: 14),
         ],
@@ -49,12 +105,28 @@ class ScorecardOversTab extends StatelessWidget {
               ),
             ),
           )
-        else
+        else ...[
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 8),
+            child: Text(
+              widget.onEditBall != null
+                  ? 'Tap any delivery to inspect or edit'
+                  : 'Tap any delivery to inspect ball details',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: c.inkSecondary,
+                  ),
+            ),
+          ),
           for (var i = 0; i < nonEmptyOvers.length; i++) ...[
             Builder(
               builder: (context) {
                 final ov = nonEmptyOvers[i];
                 final wickets = ov.balls.where((b) => b.isWicket).toList();
+                final selectedIndex = ov.balls
+                    .indexWhere((b) => b.id == _selectedBallId);
+                final selectedBall =
+                    selectedIndex >= 0 ? ov.balls[selectedIndex] : null;
+
                 return GlassSurface(
                   padding: const EdgeInsets.all(14),
                   child: Column(
@@ -63,10 +135,15 @@ class ScorecardOversTab extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'Over ${ov.overNumber} · ${ov.bowler}',
-                            style: Theme.of(context).textTheme.titleSmall,
+                          Expanded(
+                            child: Text(
+                              'Over ${ov.overNumber} · ${ov.bowler}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
                           ),
+                          const SizedBox(width: 8),
                           Text(
                             '${ov.runsInOver} run${ov.runsInOver == 1 ? '' : 's'}${ov.wicketsInOver > 0 ? ' · ${ov.wicketsInOver} wkt' : ''}',
                             style:
@@ -80,19 +157,118 @@ class ScorecardOversTab extends StatelessWidget {
                       ),
                       const SizedBox(height: 10),
                       Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
+                        spacing: 2,
+                        runSpacing: 2,
                         children: [
                           for (final b in ov.balls)
-                            ScorecardSmallBallBadge(ball: b),
+                            CreasePressable(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                setState(() {
+                                  _selectedBallId =
+                                      _selectedBallId == b.id ? null : b.id;
+                                });
+                              },
+                              borderRadius: BorderRadius.circular(999),
+                              scale: 0.92,
+                              child: SizedBox(
+                                width: 42,
+                                height: 44,
+                                child: Center(
+                                  child: ScorecardSmallBallBadge(
+                                    ball: b,
+                                    isSelected: _selectedBallId == b.id,
+                                  ),
+                                ),
+                              ),
+                            ),
                         ],
                       ),
+                      AnimatedSize(
+                        duration: disableAnimations
+                            ? Duration.zero
+                            : const Duration(milliseconds: 180),
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment.topCenter,
+                        child: selectedBall != null
+                            ? Container(
+                                width: double.infinity,
+                                margin: const EdgeInsets.only(top: 10),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: selectedBall.isWicket
+                                      ? c.wicketRedSoft
+                                      : (selectedBall.runsOffBat == 4 ||
+                                              selectedBall.runsOffBat == 6)
+                                          ? c.pitchGreenSoft
+                                          : c.surfaceKey,
+                                  borderRadius:
+                                      BorderRadius.circular(CreaseRadius.badge),
+                                  border: Border.all(
+                                    color: selectedBall.isWicket
+                                        ? c.wicketRed.withValues(alpha: 0.28)
+                                        : c.hairlineSubtle,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        _describeBall(
+                                          ov,
+                                          selectedIndex,
+                                          selectedBall,
+                                        ),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelMedium
+                                            ?.copyWith(
+                                              color: selectedBall.isWicket
+                                                  ? c.wicketRed
+                                                  : c.inkPrimary,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                    ),
+                                    if (widget.onEditBall != null) ...[
+                                      const SizedBox(width: 8),
+                                      TextButton.icon(
+                                        onPressed: () =>
+                                            widget.onEditBall!(selectedBall),
+                                        style: TextButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 4,
+                                          ),
+                                          minimumSize: const Size(0, 32),
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                        ),
+                                        icon: const Icon(
+                                          Icons.edit_outlined,
+                                          size: 14,
+                                        ),
+                                        label: const Text('Edit'),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
                       for (final w in wickets)
-                        if (w.dismissalSummary(state.resolvedPlayerNames) != null)
+                        if (w.id != _selectedBallId &&
+                            w.dismissalSummary(widget.state.resolvedPlayerNames) !=
+                                null)
                           Padding(
                             padding: const EdgeInsets.only(top: 8),
                             child: Text(
-                              w.dismissalSummary(state.resolvedPlayerNames)!,
+                              w.dismissalSummary(
+                                widget.state.resolvedPlayerNames,
+                              )!,
                               style: Theme.of(context)
                                   .textTheme
                                   .labelMedium
@@ -106,6 +282,7 @@ class ScorecardOversTab extends StatelessWidget {
             ),
             if (i != nonEmptyOvers.length - 1) const SizedBox(height: 10),
           ],
+        ],
       ],
     );
   }

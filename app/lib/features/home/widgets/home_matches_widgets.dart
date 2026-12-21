@@ -279,9 +279,8 @@ class _CompletedMatchRow extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        onLongPress: onDelete,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 9, 8, 10),
+          padding: const EdgeInsets.fromLTRB(14, 9, 4, 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -323,52 +322,38 @@ class _CompletedMatchRow extends StatelessWidget {
                     ),
                   ],
                   const Spacer(),
-                  Tooltip(
-                    message: 'Match options',
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () async {
-                        HapticFeedback.selectionClick();
-                        final picked = await showCreaseActionSheet<String>(
-                          context,
-                          title: cfg.title,
-                          items: const [
-                            CreaseMenuItem(
-                              value: 'scorecard',
-                              label: 'View scorecard & charts',
-                              subtitle: 'Full innings, overs, and MVP stats',
-                              icon: Icons.bar_chart_rounded,
-                            ),
-                            CreaseMenuItem(
-                              value: 'scoring',
-                              label: 'Edit / review scoring',
-                              subtitle:
-                                  'Open the scoring pad to inspect or undo',
-                              icon: Icons.sports_cricket_outlined,
-                            ),
-                            CreaseMenuItem(
-                              value: 'delete',
-                              label: 'Delete match',
-                              subtitle: 'Permanently remove from device',
-                              icon: Icons.delete_outline_rounded,
-                              isDestructive: true,
-                            ),
-                          ],
-                        );
-                        if (picked == 'scorecard') onOpenScorecard();
-                        if (picked == 'scoring') onOpenScoring();
-                        if (picked == 'delete') onDelete();
-                      },
-                      child: SizedBox(
-                        width: 34,
-                        height: 24,
-                        child: Icon(
-                          Icons.more_horiz_rounded,
-                          size: 17,
-                          color: c.inkSecondary,
-                        ),
+                  CreaseMenuButton<String>(
+                    compact: true,
+                    icon: Icons.more_horiz_rounded,
+                    iconSize: 18,
+                    tooltip: 'Match options',
+                    sheetTitle: cfg.title,
+                    items: const [
+                      CreaseMenuItem(
+                        value: 'scorecard',
+                        label: 'View scorecard & charts',
+                        subtitle: 'Full innings, overs, and MVP stats',
+                        icon: Icons.bar_chart_rounded,
                       ),
-                    ),
+                      CreaseMenuItem(
+                        value: 'scoring',
+                        label: 'Edit / review scoring',
+                        subtitle: 'Open the scoring pad to inspect or undo',
+                        icon: Icons.sports_cricket_outlined,
+                      ),
+                      CreaseMenuItem(
+                        value: 'delete',
+                        label: 'Delete match',
+                        subtitle: 'Permanently remove from device',
+                        icon: Icons.delete_outline_rounded,
+                        isDestructive: true,
+                      ),
+                    ],
+                    onSelected: (picked) {
+                      if (picked == 'scorecard') onOpenScorecard();
+                      if (picked == 'scoring') onOpenScoring();
+                      if (picked == 'delete') onDelete();
+                    },
                   ),
                 ],
               ),

@@ -20,16 +20,19 @@ class TournamentChampionBanner extends StatelessWidget {
     super.key,
     required this.champion,
     this.mvp,
+    this.onTapMvp,
   });
 
   final String champion;
   final PlayerCareerStats? mvp;
+  final VoidCallback? onTapMvp;
 
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
     return GlassSurface(
-      borderColor: c.pitchGreen.withValues(alpha: 0.4),
+      fillColor: c.heroSurface,
+      borderColor: CreaseColors.milestoneGoldDark.withValues(alpha: 0.42),
       padding: const EdgeInsets.all(16),
       child: Row(
         children: [
@@ -37,12 +40,12 @@ class TournamentChampionBanner extends StatelessWidget {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: c.pitchGreen,
+              color: CreaseColors.milestoneGoldDark,
               borderRadius: BorderRadius.circular(12),
             ),
             child: const Icon(
               Icons.emoji_events_rounded,
-              color: Colors.white,
+              color: CreaseColors.onMilestoneGoldDark,
               size: 24,
             ),
           ),
@@ -52,22 +55,58 @@ class TournamentChampionBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Tournament champion',
+                  'TOURNAMENT CHAMPION',
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: c.pitchGreen,
-                        fontWeight: FontWeight.w700,
+                        color: CreaseColors.milestoneGoldDark,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.7,
+                        fontSize: 10.5,
                       ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   champion,
-                  style: Theme.of(context).textTheme.titleLarge,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: c.heroInkPrimary,
+                      ),
                 ),
                 if (mvp != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    'Tournament MVP · ${mvp!.name} (${mvp!.mvpPoints} pts)',
-                    style: Theme.of(context).textTheme.bodySmall,
+                  const SizedBox(height: 4),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: onTapMvp,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'Tournament MVP · ${mvp!.name} (${mvp!.mvpPoints} pts)',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: c.heroInkSecondary,
+                                    fontWeight: onTapMvp != null
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                  ),
+                            ),
+                          ),
+                          if (onTapMvp != null) ...[
+                            const SizedBox(width: 2),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 15,
+                              color: c.heroInkSecondary,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ],
@@ -126,18 +165,24 @@ class TournamentFixtureCard extends StatelessWidget {
     final scoreA = fixture.teamA != null ? scoreFor(fixture.teamA!) : null;
     final scoreB = fixture.teamB != null ? scoreFor(fixture.teamB!) : null;
 
+    final isHero = fixture.isLive;
+    final secondaryInk = isHero ? c.heroInkSecondary : c.inkSecondary;
+    final accentGreen = isHero ? c.heroAccentGreen : c.pitchGreen;
+
     Widget statusPill() {
       if (fixture.isLive) {
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CreaseLiveDot(size: 6),
+            CreaseLiveDot(size: 6, color: accentGreen),
             const SizedBox(width: 5),
             Text(
-              'Live',
+              'LIVE',
               style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: c.pitchGreen,
-                    fontWeight: FontWeight.w700,
+                    color: accentGreen,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.7,
+                    fontSize: 11,
                   ),
             ),
           ],
@@ -236,9 +281,13 @@ class TournamentFixtureCard extends StatelessWidget {
     return CreasePressable(
       onTap: isLocked ? null : onTap,
       child: GlassSurface(
-        fillColor: isLocked ? c.surfaceKey : null,
-        borderColor: fixture.isLive
-            ? c.pitchGreen.withValues(alpha: 0.45)
+        fillColor: isHero
+            ? c.heroSurface
+            : isLocked
+                ? c.surfaceKey
+                : null,
+        borderColor: isHero
+            ? c.heroHairline
             : isLocked
                 ? c.hairlineSubtle
                 : null,
@@ -252,8 +301,8 @@ class TournamentFixtureCard extends StatelessWidget {
                   fixture.label,
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
                         color: fixture.stage == MatchStage.finalMatch
-                            ? c.pitchGreen
-                            : c.inkSecondary,
+                            ? accentGreen
+                            : secondaryInk,
                         fontWeight: FontWeight.w700,
                       ),
                 ),
@@ -265,6 +314,7 @@ class TournamentFixtureCard extends StatelessWidget {
                     compact: true,
                     icon: Icons.more_horiz_rounded,
                     iconSize: 18,
+                    iconColor: secondaryInk,
                     tooltip: 'Match options',
                     sheetTitle: fixture.label,
                     onSelected: (v) {
@@ -284,6 +334,7 @@ class TournamentFixtureCard extends StatelessWidget {
               name: teamA,
               hasRealTeam: fixture.teamA != null,
               score: scoreA,
+              onDarkHero: isHero,
               isWinner:
                   winner != null && winner.toLowerCase() == teamA.toLowerCase(),
               isLoser:
@@ -294,6 +345,7 @@ class TournamentFixtureCard extends StatelessWidget {
               name: teamB,
               hasRealTeam: fixture.teamB != null,
               score: scoreB,
+              onDarkHero: isHero,
               isWinner:
                   winner != null && winner.toLowerCase() == teamB.toLowerCase(),
               isLoser:
@@ -367,6 +419,7 @@ class _FixtureTeamRow extends StatelessWidget {
     this.score,
     required this.isWinner,
     required this.isLoser,
+    this.onDarkHero = false,
   });
 
   final String name;
@@ -374,11 +427,14 @@ class _FixtureTeamRow extends StatelessWidget {
   final String? score;
   final bool isWinner;
   final bool isLoser;
+  final bool onDarkHero;
 
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
-    final textColor = !hasRealTeam || isLoser ? c.inkSecondary : c.inkPrimary;
+    final primaryInk = onDarkHero ? c.heroInkPrimary : c.inkPrimary;
+    final secondaryInk = onDarkHero ? c.heroInkSecondary : c.inkSecondary;
+    final textColor = !hasRealTeam || isLoser ? secondaryInk : primaryInk;
     return Row(
       children: [
         if (hasRealTeam)
@@ -389,12 +445,14 @@ class _FixtureTeamRow extends StatelessWidget {
             height: 24,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: c.pillMutedBg,
+              color: onDarkHero ? c.heroSurfaceElevated : c.pillMutedBg,
               borderRadius: BorderRadius.circular(7),
             ),
             child: Text(
               '?',
-              style: Theme.of(context).textTheme.labelMedium,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: secondaryInk,
+                  ),
             ),
           ),
         const SizedBox(width: 9),
@@ -413,7 +471,7 @@ class _FixtureTeamRow extends StatelessWidget {
           Text(
             score!,
             style: creaseNumeralStyle(
-              fontSize: 15.5,
+              fontSize: onDarkHero ? 16.5 : 15.5,
               fontWeight: FontWeight.w700,
               color: textColor,
             ),

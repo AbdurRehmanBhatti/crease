@@ -788,7 +788,9 @@ class _NewMatchScreenState extends State<NewMatchScreen> {
                           ),
                         ),
                         AnimatedSize(
-                          duration: const Duration(milliseconds: 180),
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 180),
                           curve: Curves.easeOutCubic,
                           alignment: Alignment.topCenter,
                           child: _showPlayers

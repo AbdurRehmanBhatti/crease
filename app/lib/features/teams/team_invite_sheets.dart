@@ -456,7 +456,7 @@ class _JoinTeamSheetState extends State<_JoinTeamSheet> {
                               color: claimedByOther
                                   ? c.inkSecondary
                                   : selected
-                                      ? Colors.white
+                                      ? c.onPitchGreen
                                       : c.inkPrimary,
                               fontWeight: selected
                                   ? FontWeight.w600
@@ -480,7 +480,7 @@ class _JoinTeamSheetState extends State<_JoinTeamSheet> {
                       selected: _addingNew,
                       selectedColor: c.pitchGreen,
                       labelStyle: TextStyle(
-                        color: _addingNew ? Colors.white : c.pitchGreen,
+                        color: _addingNew ? c.onPitchGreen : c.pitchGreen,
                         fontWeight: FontWeight.w600,
                       ),
                       side: BorderSide(color: c.pitchGreen),

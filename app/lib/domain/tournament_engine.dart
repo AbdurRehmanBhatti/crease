@@ -692,6 +692,27 @@ class TournamentEngine {
     final orderedMatches = List<DerivedMatchState>.from(matches)
       ..sort((a, b) => a.config.createdAt.compareTo(b.config.createdAt));
 
+    // Pre-index orderedMatches once in O(M) so claiming each fixture is O(1)
+    // instead of scanning all matches for every fixture (O(F * M)).
+    String pairKey(String a, String b) {
+      final al = a.toLowerCase();
+      final bl = b.toLowerCase();
+      return al.compareTo(bl) <= 0 ? '$al\u0000$bl' : '$bl\u0000$al';
+    }
+
+    final matchesByFixtureIndex = <int, List<DerivedMatchState>>{};
+    final matchesByStagePair =
+        <(MatchStage, String), List<DerivedMatchState>>{};
+    for (final m in orderedMatches) {
+      final idx = m.config.fixtureIndex;
+      if (idx != null) {
+        (matchesByFixtureIndex[idx] ??= <DerivedMatchState>[]).add(m);
+      }
+      final st = MatchStage.fromName(m.config.tournamentStage);
+      final pk = pairKey(m.config.teamA, m.config.teamB);
+      (matchesByStagePair[(st, pk)] ??= <DerivedMatchState>[]).add(m);
+    }
+
     DerivedMatchState? claimMatch({
       required int fixtureIndex,
       required MatchStage stage,
@@ -699,25 +720,18 @@ class TournamentEngine {
       String? teamB,
     }) {
       // 1. Exact fixtureIndex match first
-      for (final m in orderedMatches) {
-        if (usedMatchIds.contains(m.config.id)) continue;
-        if (m.config.fixtureIndex == fixtureIndex) {
-          usedMatchIds.add(m.config.id);
-          return m;
+      final byIdx = matchesByFixtureIndex[fixtureIndex];
+      if (byIdx != null) {
+        for (final m in byIdx) {
+          if (usedMatchIds.add(m.config.id)) return m;
         }
       }
       // 2. Fallback: stage + unordered team pair match (legacy / manual starts)
       if (teamA != null && teamB != null) {
-        final aLow = teamA.toLowerCase();
-        final bLow = teamB.toLowerCase();
-        for (final m in orderedMatches) {
-          if (usedMatchIds.contains(m.config.id)) continue;
-          if (MatchStage.fromName(m.config.tournamentStage) != stage) continue;
-          final mA = m.config.teamA.toLowerCase();
-          final mB = m.config.teamB.toLowerCase();
-          if ((mA == aLow && mB == bLow) || (mA == bLow && mB == aLow)) {
-            usedMatchIds.add(m.config.id);
-            return m;
+        final byPair = matchesByStagePair[(stage, pairKey(teamA, teamB))];
+        if (byPair != null) {
+          for (final m in byPair) {
+            if (usedMatchIds.add(m.config.id)) return m;
           }
         }
       }

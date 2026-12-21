@@ -154,7 +154,18 @@ class _CreaseLiveDotState extends State<CreaseLiveDot>
     _ctrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1600),
-    )..repeat(reverse: true);
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disabled = MediaQuery.disableAnimationsOf(context);
+    if (disabled) {
+      if (_ctrl.isAnimating) _ctrl.stop();
+    } else if (!_ctrl.isAnimating) {
+      _ctrl.repeat(reverse: true);
+    }
   }
 
   @override
@@ -174,19 +185,21 @@ class _CreaseLiveDotState extends State<CreaseLiveDot>
       );
     }
 
-    return AnimatedBuilder(
-      animation: _ctrl,
-      builder: (context, _) {
-        final opacity = 0.45 + (_ctrl.value * 0.55);
-        return Container(
-          width: widget.size,
-          height: widget.size,
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: opacity),
-            shape: BoxShape.circle,
-          ),
-        );
-      },
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _ctrl,
+        builder: (context, _) {
+          final opacity = 0.45 + (_ctrl.value * 0.55);
+          return Container(
+            width: widget.size,
+            height: widget.size,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: opacity),
+              shape: BoxShape.circle,
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -236,10 +249,12 @@ class CreaseTeamBadge extends StatelessWidget {
     return hash % _lightPalettes.length;
   }
 
+  static final _wsRe = RegExp(r'\s+');
+
   String get _initials {
     final parts = name
         .trim()
-        .split(RegExp(r'\s+'))
+        .split(_wsRe)
         .where((p) => p.isNotEmpty)
         .toList();
     if (parts.isEmpty) return '?';
@@ -260,7 +275,7 @@ class CreaseTeamBadge extends StatelessWidget {
         : _lightPalettes[_hashIndex];
 
     final radius = BorderRadius.circular(size * 0.28);
-    final fallback = Text(
+    Widget buildFallback() => Text(
       _initials,
       style: creaseNumeralStyle(
         fontSize: size * 0.36,
@@ -277,6 +292,9 @@ class CreaseTeamBadge extends StatelessWidget {
             : null;
     final url = CreaseSecurity.sanitizeImageUrl(rawUrl);
     final hasPhoto = url != null;
+    final decodePx = hasPhoto
+        ? (size * MediaQuery.devicePixelRatioOf(context)).round().clamp(32, 512)
+        : null;
 
     return Container(
       width: size,
@@ -297,11 +315,12 @@ class CreaseTeamBadge extends StatelessWidget {
                 url,
                 width: size,
                 height: size,
+                cacheWidth: decodePx,
                 fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => fallback,
+                errorBuilder: (_, _, _) => buildFallback(),
               ),
             )
-          : fallback,
+          : buildFallback(),
     );
   }
 }
@@ -335,7 +354,7 @@ class CreasePlayerAvatar extends StatelessWidget {
   String get _initials {
     final parts = name
         .trim()
-        .split(RegExp(r'\s+'))
+        .split(CreaseTeamBadge._wsRe)
         .where((p) => p.isNotEmpty)
         .toList();
     if (parts.isEmpty) return '?';
@@ -355,7 +374,7 @@ class CreasePlayerAvatar extends StatelessWidget {
         ? CreaseTeamBadge._darkPalettes[_hashIndex]
         : CreaseTeamBadge._lightPalettes[_hashIndex];
 
-    final fallback = Text(
+    Widget buildFallback() => Text(
       _initials,
       style: creaseNumeralStyle(
         fontSize: size * 0.36,
@@ -369,6 +388,9 @@ class CreasePlayerAvatar extends StatelessWidget {
       allowGoogleProfilePhotos: true,
     );
     final hasPhoto = url != null;
+    final decodePx = hasPhoto
+        ? (size * MediaQuery.devicePixelRatioOf(context)).round().clamp(32, 512)
+        : null;
 
     return Container(
       width: size,
@@ -390,11 +412,12 @@ class CreasePlayerAvatar extends StatelessWidget {
                 url,
                 width: size,
                 height: size,
+                cacheWidth: decodePx,
                 fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => fallback,
+                errorBuilder: (_, _, _) => buildFallback(),
               ),
             )
-          : fallback,
+          : buildFallback(),
     );
   }
 }
@@ -665,7 +688,18 @@ class _CreaseSkeletonBoxState extends State<CreaseSkeletonBox>
     _ctrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1100),
-    )..repeat(reverse: true);
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disabled = MediaQuery.disableAnimationsOf(context);
+    if (disabled) {
+      if (_ctrl.isAnimating) _ctrl.stop();
+    } else if (!_ctrl.isAnimating) {
+      _ctrl.repeat(reverse: true);
+    }
   }
 
   @override
@@ -688,23 +722,25 @@ class _CreaseSkeletonBoxState extends State<CreaseSkeletonBox>
       );
     }
 
-    return AnimatedBuilder(
-      animation: _ctrl,
-      builder: (context, _) {
-        final color = Color.lerp(
-          c.pillMutedBg,
-          c.hairlineSubtle,
-          _ctrl.value,
-        );
-        return Container(
-          width: widget.width,
-          height: widget.height,
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: widget.borderRadius,
-          ),
-        );
-      },
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _ctrl,
+        builder: (context, _) {
+          final color = Color.lerp(
+            c.pillMutedBg,
+            c.hairlineSubtle,
+            _ctrl.value,
+          );
+          return Container(
+            width: widget.width,
+            height: widget.height,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: widget.borderRadius,
+            ),
+          );
+        },
+      ),
     );
   }
 }
@@ -1209,7 +1245,7 @@ class CreaseStaggerItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.disableAnimationsOf(context)) return child;
+    if (index >= 6 || MediaQuery.disableAnimationsOf(context)) return child;
     final clamped = index.clamp(0, 4);
     final delayMs = clamped * 45;
     final totalMs = 220 + delayMs;
@@ -1219,13 +1255,16 @@ class CreaseStaggerItem extends StatelessWidget {
       tween: Tween<double>(begin: 0, end: 1),
       duration: Duration(milliseconds: totalMs),
       curve: Interval(startFrac, 1.0, curve: Curves.easeOutCubic),
-      builder: (_, t, c) => Opacity(
-        opacity: t,
-        child: Transform.translate(
-          offset: Offset(0, (1 - t) * 10),
-          child: c,
-        ),
-      ),
+      builder: (_, t, c) {
+        if (t >= 0.999) return c!;
+        return Opacity(
+          opacity: t,
+          child: Transform.translate(
+            offset: Offset(0, (1 - t) * 10),
+            child: c,
+          ),
+        );
+      },
       child: child,
     );
   }

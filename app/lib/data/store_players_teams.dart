@@ -59,19 +59,24 @@ extension LocalEventStorePlayersTeams on LocalEventStore {
     final prevName = directory.teamNamesById[team.id];
     final renamed = prevName != null && prevName.trim() != team.name.trim();
     final db = await database;
-    await db.insert(
-      'teams',
-      team.toMap(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-    // Persist any squad players passed on the TeamProfile
-    for (final p in team.squad) {
-      await db.insert(
-        'players',
-        p.toMap(),
+    await db.transaction((txn) async {
+      await txn.insert(
+        'teams',
+        team.toMap(),
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
-    }
+      if (team.squad.isNotEmpty) {
+        final batch = txn.batch();
+        for (final p in team.squad) {
+          batch.insert(
+            'players',
+            p.toMap(),
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        await batch.commit(noResult: true);
+      }
+    });
     await refreshDirectory();
     if (renamed) {
       await refreshMatchSummariesForTeam(team.id);

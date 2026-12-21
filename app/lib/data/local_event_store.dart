@@ -125,7 +125,7 @@ class LocalEventStore {
     final fullPath = p.join(dbPath, 'crease_events.db');
     _db = await openDatabase(
       fullPath,
-      version: 23,
+      version: 24,
       onCreate: (db, version) async => _createV15Schema(db),
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 15) {
@@ -194,6 +194,9 @@ class LocalEventStore {
               column: 'cloud_stats_synced_balls',
               definition: 'INTEGER NOT NULL DEFAULT -1',
             );
+          }
+          if (oldVersion < 24) {
+            await _createV24PerformanceIndexes(db);
           }
         }
       },
@@ -375,6 +378,34 @@ class LocalEventStore {
     );
     await _createMatchSummariesTable(db);
     await _createPlayerMatchStatsTable(db);
+    await _createV24PerformanceIndexes(db);
+  }
+
+  Future<void> _createV24PerformanceIndexes(Database db) async {
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_matches_team_b_id '
+      'ON matches (team_b_id)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_matches_demo_synced '
+      'ON matches (is_demo, synced)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_ball_events_match_unsynced '
+      'ON ball_events (match_id) WHERE synced = 0',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_match_summaries_team_b_id '
+      'ON match_summaries (team_b_id)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_match_summaries_status_created '
+      'ON match_summaries (status, created_at DESC)',
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_pms_opponent_team '
+      'ON player_match_stats (opponent_team_id)',
+    );
   }
 
   Future<void> _createMatchSummariesTable(Database db) async {

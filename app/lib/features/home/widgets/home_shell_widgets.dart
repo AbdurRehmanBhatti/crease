@@ -127,6 +127,12 @@ class HomeHeaderSliver extends StatelessWidget {
                                     profile.avatarUrl!,
                                     width: double.infinity,
                                     height: double.infinity,
+                                    cacheWidth: (42 *
+                                            MediaQuery.devicePixelRatioOf(
+                                              context,
+                                            ))
+                                        .round()
+                                        .clamp(48, 256),
                                     fit: BoxFit.cover,
                                     errorBuilder: (_, _, _) =>
                                         _avatarFallback(c),

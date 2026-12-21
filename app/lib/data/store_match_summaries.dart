@@ -132,22 +132,23 @@ extension LocalEventStoreMatchSummaries on LocalEventStore {
     String matchId, {
     MatchConfig? config,
     List<BallEvent>? events,
+    DerivedMatchState? derived,
   }) async {
     _invalidateDerivedCache();
     final db = await database;
-    final cfg = config ?? await getMatch(matchId);
+    final cfg = config ?? derived?.config ?? await getMatch(matchId);
     if (cfg == null) {
       await deleteMatchSummaryRows([matchId]);
       return;
     }
-    final evs = events ?? await getBallEvents(matchId);
-    final derived = CricketEngine.derive(
-      cfg,
-      evs,
-      playerNamesById: directory.playerNamesById,
-      teamNamesById: directory.teamNamesById,
-    );
-    final summary = MatchSummary.fromDerived(derived);
+    final state = derived ??
+        CricketEngine.derive(
+          cfg,
+          events ?? await getBallEvents(matchId),
+          playerNamesById: directory.playerNamesById,
+          teamNamesById: directory.teamNamesById,
+        );
+    final summary = MatchSummary.fromDerived(state);
     final row = MatchSummaryRow(
       matchId: cfg.id,
       status: summary.status.name,
@@ -159,19 +160,18 @@ extension LocalEventStoreMatchSummaries on LocalEventStore {
       summaryJson: summary.toJsonString(),
       updatedAt: DateTime.now().millisecondsSinceEpoch,
     );
-    await db.insert(
-      'match_summaries',
-      {
-        ...row.toSqlMap(),
-        'stats_version': 1,
-      },
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-    await _writePlayerStatsForMatchesBatch(
-      db,
-      [cfg.id],
-      extractPlayerMatchStatRecords(derived),
-    );
+    final statRows = extractPlayerMatchStatRecords(state);
+    await db.transaction((txn) async {
+      await txn.insert(
+        'match_summaries',
+        {
+          ...row.toSqlMap(),
+          'stats_version': 1,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+      await _writePlayerStatsForMatchesBatch(txn, [cfg.id], statRows);
+    });
   }
 
   /// Batch write-through update for multiple match IDs (e.g. batch ball writes).

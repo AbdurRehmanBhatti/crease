@@ -413,24 +413,7 @@ class PreMatchCentreView extends StatefulWidget {
 }
 
 class _PreMatchCentreViewState extends State<PreMatchCentreView> {
-  Timer? _tickTimer;
-  DateTime _now = DateTime.now();
   MatchSide _squadSide = MatchSide.a;
-
-  @override
-  void initState() {
-    super.initState();
-    _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      setState(() => _now = DateTime.now());
-    });
-  }
-
-  @override
-  void dispose() {
-    _tickTimer?.cancel();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -534,7 +517,6 @@ class _PreMatchCentreViewState extends State<PreMatchCentreView> {
                 children: [
                   _CountdownHeroCard(
                     config: cfg,
-                    now: _now,
                     logoA: logoA,
                     logoB: logoB,
                     tournamentName: widget.tournamentName,
@@ -603,7 +585,6 @@ class _PreMatchCentreViewState extends State<PreMatchCentreView> {
 class _CountdownHeroCard extends StatelessWidget {
   const _CountdownHeroCard({
     required this.config,
-    required this.now,
     this.logoA,
     this.logoB,
     this.tournamentName,
@@ -614,7 +595,6 @@ class _CountdownHeroCard extends StatelessWidget {
   });
 
   final MatchConfig config;
-  final DateTime now;
   final String? logoA;
   final String? logoB;
   final String? tournamentName;
@@ -627,16 +607,6 @@ class _CountdownHeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.crease;
     final scheduledAt = config.scheduledAt;
-    final remaining = scheduledAt?.difference(now);
-    final isPast = remaining != null && remaining.isNegative;
-
-    final int days = (remaining != null && !isPast) ? remaining.inDays : 0;
-    final int hours =
-        (remaining != null && !isPast) ? remaining.inHours % 24 : 0;
-    final int minutes =
-        (remaining != null && !isPast) ? remaining.inMinutes % 60 : 0;
-    final int seconds =
-        (remaining != null && !isPast) ? remaining.inSeconds % 60 : 0;
 
     final stageLabel = _stageLabel(config, tournamentName);
 
@@ -756,61 +726,12 @@ class _CountdownHeroCard extends StatelessWidget {
           Divider(height: 1, color: c.heroHairline),
           const SizedBox(height: 16),
 
-          // Countdown block
+          // Countdown block (isolated 1s timer so parent scaffold never rebuilds)
           if (scheduledAt != null) ...[
-            Text(
-              isPast ? 'Kickoff time reached' : 'Match begins in',
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: isPast ? c.heroAccentGreen : c.heroInkSecondary,
-                    fontWeight: FontWeight.w600,
-                  ),
+            _MatchCountdownBlock(
+              scheduledAt: scheduledAt,
+              isLocalOwner: isLocalOwner,
             ),
-            const SizedBox(height: 12),
-            if (isPast)
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: c.heroAccentGreen.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(CreaseRadius.control),
-                  border: Border.all(
-                    color: c.heroAccentGreen.withValues(alpha: 0.4),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.sports_cricket_rounded,
-                      size: 16,
-                      color: c.heroAccentGreen,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      isLocalOwner
-                          ? 'Ready for toss & first ball'
-                          : 'Waiting for toss & first ball',
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                            color: c.heroAccentGreen,
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                  ],
-                ),
-              )
-            else
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  _CountdownPill(value: days, label: 'DAYS'),
-                  const SizedBox(width: 10),
-                  _CountdownPill(value: hours, label: 'HRS'),
-                  const SizedBox(width: 10),
-                  _CountdownPill(value: minutes, label: 'MIN'),
-                  const SizedBox(width: 10),
-                  _CountdownPill(value: seconds, label: 'SEC'),
-                ],
-              ),
             const SizedBox(height: 16),
             Text(
               MatchConfig.formatScheduledFull(scheduledAt),
@@ -893,6 +814,129 @@ class _CountdownHeroCard extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+class _MatchCountdownBlock extends StatefulWidget {
+  const _MatchCountdownBlock({
+    required this.scheduledAt,
+    required this.isLocalOwner,
+  });
+
+  final DateTime scheduledAt;
+  final bool isLocalOwner;
+
+  @override
+  State<_MatchCountdownBlock> createState() => _MatchCountdownBlockState();
+}
+
+class _MatchCountdownBlockState extends State<_MatchCountdownBlock> {
+  Timer? _timer;
+  DateTime _now = DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _syncTimer();
+  }
+
+  @override
+  void didUpdateWidget(covariant _MatchCountdownBlock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scheduledAt != widget.scheduledAt) {
+      _now = DateTime.now();
+      _syncTimer();
+    }
+  }
+
+  void _syncTimer() {
+    _timer?.cancel();
+    _timer = null;
+    if (!widget.scheduledAt.isAfter(_now)) return;
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      final next = DateTime.now();
+      setState(() => _now = next);
+      if (!widget.scheduledAt.isAfter(next)) {
+        _timer?.cancel();
+        _timer = null;
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.crease;
+    final remaining = widget.scheduledAt.difference(_now);
+    final isPast = remaining.isNegative;
+    final days = isPast ? 0 : remaining.inDays;
+    final hours = isPast ? 0 : remaining.inHours % 24;
+    final minutes = isPast ? 0 : remaining.inMinutes % 60;
+    final seconds = isPast ? 0 : remaining.inSeconds % 60;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          isPast ? 'Kickoff time reached' : 'Match begins in',
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: isPast ? c.heroAccentGreen : c.heroInkSecondary,
+                fontWeight: FontWeight.w600,
+              ),
+        ),
+        const SizedBox(height: 12),
+        if (isPast)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: c.heroAccentGreen.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(CreaseRadius.control),
+              border: Border.all(
+                color: c.heroAccentGreen.withValues(alpha: 0.4),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.sports_cricket_rounded,
+                  size: 16,
+                  color: c.heroAccentGreen,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  widget.isLocalOwner
+                      ? 'Ready for toss & first ball'
+                      : 'Waiting for toss & first ball',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: c.heroAccentGreen,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+              ],
+            ),
+          )
+        else
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _CountdownPill(value: days, label: 'DAYS'),
+              const SizedBox(width: 10),
+              _CountdownPill(value: hours, label: 'HRS'),
+              const SizedBox(width: 10),
+              _CountdownPill(value: minutes, label: 'MIN'),
+              const SizedBox(width: 10),
+              _CountdownPill(value: seconds, label: 'SEC'),
+            ],
+          ),
+      ],
     );
   }
 }

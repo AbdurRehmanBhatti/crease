@@ -38,10 +38,10 @@ class GlassSurface extends StatelessWidget {
     final isBottomSheet =
         borderRadius.bottomLeft == Radius.zero &&
         borderRadius.bottomRight == Radius.zero;
-    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
-    final bottomSafe = (isBottomSheet && !keyboardOpen)
-        ? MediaQuery.viewPaddingOf(context).bottom
-        : 0.0;
+    final bottomSafe =
+        isBottomSheet && MediaQuery.viewInsetsOf(context).bottom == 0
+            ? MediaQuery.viewPaddingOf(context).bottom
+            : 0.0;
     final resolvedPadding = padding?.resolve(Directionality.of(context));
     final effectivePadding = bottomSafe > 0
         ? EdgeInsets.fromLTRB(

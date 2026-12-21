@@ -43,19 +43,34 @@ class _ScoringScreenState extends State<ScoringScreen> {
 
   bool _handedOverToOther = false;
   bool _reclaiming = false;
-  bool _syncing = false;
-  bool _syncOffline = false;
   bool _recordingBall = false;
   bool _bowlerSheetOpen = false;
   RealtimeChannel? _handoverChannel;
 
+  final ValueNotifier<({bool syncing, bool offline})> _syncUi =
+      ValueNotifier((syncing: false, offline: false));
+
   Timer? _eventCueTimer;
-  ({String label, String? detail, _BroadcastCueTone tone, int seq})? _eventCue;
+  final ValueNotifier<
+      ({String label, String? detail, _BroadcastCueTone tone, int seq})?>
+      _eventCue = ValueNotifier(null);
   int _eventCueSeq = 0;
 
   Timer? _undoRedoTimer;
-  BallEvent? _lastUndoneBall;
+  final ValueNotifier<({BallEvent ball, int seq})?> _lastUndoneBall =
+      ValueNotifier(null);
   int _undoRedoSeq = 0;
+
+  // Memoized DerivedMatchState cache so repeated reads inside build() and
+  // event handlers never re-run CricketEngine.derive() on identical inputs.
+  DerivedMatchState? _cachedDerived;
+  MatchConfig? _cachedConfig;
+  List<BallEvent>? _cachedEvents;
+  Object? _cachedDirectory;
+  int? _cachedForcedInnings;
+  String? _cachedManualStriker;
+  String? _cachedManualNonStriker;
+  String? _cachedManualBowler;
 
   @override
   void initState() {
@@ -68,6 +83,9 @@ class _ScoringScreenState extends State<ScoringScreen> {
   void dispose() {
     _eventCueTimer?.cancel();
     _undoRedoTimer?.cancel();
+    _syncUi.dispose();
+    _eventCue.dispose();
+    _lastUndoneBall.dispose();
     final ch = _handoverChannel;
     if (ch != null) {
       try {
@@ -170,17 +188,19 @@ class _ScoringScreenState extends State<ScoringScreen> {
       _config = config;
       _events = events;
       _loading = false;
-      if (!hasUnsynced) _syncOffline = false;
     });
-    if (hasUnsynced && !_syncing) {
+    if (!hasUnsynced && _syncUi.value.offline) {
+      _syncUi.value = (syncing: _syncUi.value.syncing, offline: false);
+    }
+    if (hasUnsynced && !_syncUi.value.syncing) {
       _syncInBackground();
     }
   }
 
   Future<void> _syncInBackground({bool showFeedback = false}) async {
-    if (_syncing) return;
+    if (_syncUi.value.syncing) return;
     if (mounted) {
-      setState(() => _syncing = true);
+      _syncUi.value = (syncing: true, offline: _syncUi.value.offline);
     }
     var totalSynced = 0;
     List<BallEvent> refreshed;
@@ -199,11 +219,12 @@ class _ScoringScreenState extends State<ScoringScreen> {
       break;
     }
     if (!mounted) return;
-    setState(() {
-      _events = refreshed;
-      _syncing = false;
-      _syncOffline = stillPending > 0;
-    });
+    _syncUi.value = (syncing: false, offline: stillPending > 0);
+    if (totalSynced > 0 || refreshed.length != _events.length) {
+      setState(() {
+        _events = refreshed;
+      });
+    }
     if (showFeedback) {
       if (stillPending == 0 && totalSynced > 0) {
         _showSnack(
@@ -220,7 +241,18 @@ class _ScoringScreenState extends State<ScoringScreen> {
   DerivedMatchState? get _matchState {
     final config = _config;
     if (config == null) return null;
-    return LocalEventStore.instance.deriveMatch(
+    final dir = LocalEventStore.instance.directory;
+    if (_cachedDerived != null &&
+        identical(_cachedConfig, config) &&
+        identical(_cachedEvents, _events) &&
+        identical(_cachedDirectory, dir) &&
+        _cachedForcedInnings == _forcedInnings &&
+        _cachedManualStriker == _manualStriker &&
+        _cachedManualNonStriker == _manualNonStriker &&
+        _cachedManualBowler == _manualBowler) {
+      return _cachedDerived;
+    }
+    final derived = LocalEventStore.instance.deriveMatch(
       config,
       _events,
       forcedInnings: _forcedInnings,
@@ -228,6 +260,15 @@ class _ScoringScreenState extends State<ScoringScreen> {
       manualNonStrikerIdOverride: _manualNonStriker,
       manualBowlerIdOverride: _manualBowler,
     );
+    _cachedDerived = derived;
+    _cachedConfig = config;
+    _cachedEvents = _events;
+    _cachedDirectory = dir;
+    _cachedForcedInnings = _forcedInnings;
+    _cachedManualStriker = _manualStriker;
+    _cachedManualNonStriker = _manualNonStriker;
+    _cachedManualBowler = _manualBowler;
+    return derived;
   }
 
   int get _nextSequenceNumber {
@@ -291,9 +332,9 @@ class _ScoringScreenState extends State<ScoringScreen> {
         return;
       }
 
-      if (mounted && _lastUndoneBall != null) {
+      if (mounted && _lastUndoneBall.value != null) {
         _undoRedoTimer?.cancel();
-        setState(() => _lastUndoneBall = null);
+        _lastUndoneBall.value = null;
       }
 
       if (isWicket) {
@@ -335,10 +376,30 @@ class _ScoringScreenState extends State<ScoringScreen> {
           0;
       final prevPartnership = _currentPartnershipRuns(_events, inn.inningsNumber);
 
-      await LocalEventStore.instance.appendBallEvent(event);
-      final updatedEvents =
-          await LocalEventStore.instance.getBallEvents(widget.matchId);
+      final updatedEvents = List<BallEvent>.of(_events)..add(event);
+      final nextDerived = LocalEventStore.instance.deriveMatch(
+        state.config,
+        updatedEvents,
+        forcedInnings: _forcedInnings,
+      );
+      await LocalEventStore.instance.appendBallEvent(
+        event,
+        config: state.config,
+        allEvents: updatedEvents,
+        derived: _forcedInnings == null ? nextDerived : null,
+      );
       if (!mounted) return;
+
+      // Seed memoized cache before setState so build() reuses nextDerived
+      // without re-running CricketEngine.derive().
+      _cachedDerived = nextDerived;
+      _cachedConfig = _config;
+      _cachedEvents = updatedEvents;
+      _cachedDirectory = LocalEventStore.instance.directory;
+      _cachedForcedInnings = _forcedInnings;
+      _cachedManualStriker = null;
+      _cachedManualNonStriker = null;
+      _cachedManualBowler = null;
 
       setState(() {
         _events = updatedEvents;
@@ -351,24 +412,20 @@ class _ScoringScreenState extends State<ScoringScreen> {
       _syncInBackground();
 
       // Check if an over just completed and innings is still live
-      final nextState = _matchState;
-      if (nextState != null) {
-        _triggerBroadcastCue(
-          event: event,
-          prevStrikerId: prevStrikerId,
-          prevStrikerName: prevStrikerName,
-          prevBowlerName: prevBowlerName,
-          prevStrikerRuns: prevStrikerRuns,
-          prevPartnership: prevPartnership,
-          updatedEvents: updatedEvents,
-          nextInn: nextState.inningsByNumber(inn.inningsNumber),
-        );
-      }
-      if (nextState != null &&
-          !nextState.activeInnings.isComplete &&
+      _triggerBroadcastCue(
+        event: event,
+        prevStrikerId: prevStrikerId,
+        prevStrikerName: prevStrikerName,
+        prevBowlerName: prevBowlerName,
+        prevStrikerRuns: prevStrikerRuns,
+        prevPartnership: prevPartnership,
+        updatedEvents: updatedEvents,
+        nextInn: nextDerived.inningsByNumber(inn.inningsNumber),
+      );
+      if (!nextDerived.activeInnings.isComplete &&
           event.isLegalDelivery &&
           (prevLegal + 1) % 6 == 0) {
-        promptBowlerFor = nextState.activeInnings;
+        promptBowlerFor = nextDerived.activeInnings;
       }
     } finally {
       _recordingBall = false;
@@ -497,12 +554,10 @@ class _ScoringScreenState extends State<ScoringScreen> {
     if (label == null || !mounted) return;
     _eventCueTimer?.cancel();
     final seq = ++_eventCueSeq;
-    setState(() {
-      _eventCue = (label: label!, detail: detail, tone: tone, seq: seq);
-    });
+    _eventCue.value = (label: label, detail: detail, tone: tone, seq: seq);
     _eventCueTimer = Timer(Duration(milliseconds: durationMs), () {
-      if (!mounted || _eventCue?.seq != seq) return;
-      setState(() => _eventCue = null);
+      if (!mounted || _eventCue.value?.seq != seq) return;
+      _eventCue.value = null;
     });
   }
 
@@ -511,8 +566,8 @@ class _ScoringScreenState extends State<ScoringScreen> {
     if (state == null) return;
     HapticFeedback.selectionClick();
     _eventCueTimer?.cancel();
-    if (_eventCue != null) {
-      setState(() => _eventCue = null);
+    if (_eventCue.value != null) {
+      _eventCue.value = null;
     }
     final undone = await LocalEventStore.instance.undoLastBall(
       state.config.id,
@@ -531,21 +586,21 @@ class _ScoringScreenState extends State<ScoringScreen> {
       _manualStriker = null;
       _manualNonStriker = null;
       _manualBowler = null;
-      _lastUndoneBall = undone;
     });
+    _lastUndoneBall.value = (ball: undone, seq: undoSeq);
     _syncInBackground();
     _undoRedoTimer = Timer(const Duration(milliseconds: 3500), () {
-      if (!mounted || _undoRedoSeq != undoSeq) return;
-      setState(() => _lastUndoneBall = null);
+      if (!mounted || _lastUndoneBall.value?.seq != undoSeq) return;
+      _lastUndoneBall.value = null;
     });
   }
 
   Future<void> _redoLastUndoneBall() async {
-    final undone = _lastUndoneBall;
+    final undone = _lastUndoneBall.value?.ball;
     if (undone == null) return;
     HapticFeedback.selectionClick();
     _undoRedoTimer?.cancel();
-    setState(() => _lastUndoneBall = null);
+    _lastUndoneBall.value = null;
     await LocalEventStore.instance.updateBallEvent(
       undone.copyWith(voided: false),
     );
@@ -1396,11 +1451,14 @@ class _ScoringScreenState extends State<ScoringScreen> {
             ),
 
             // 1b. Offline / pending-sync status pill (signed-in accounts only)
-            ScoringSyncPill(
-              unsyncedCount: state.unsyncedCount,
-              isSyncing: _syncing,
-              showOffline: !_isGuestAccount && _syncOffline,
-              onRetry: () => _syncInBackground(showFeedback: true),
+            ValueListenableBuilder<({bool syncing, bool offline})>(
+              valueListenable: _syncUi,
+              builder: (_, syncState, _) => ScoringSyncPill(
+                unsyncedCount: state.unsyncedCount,
+                isSyncing: syncState.syncing,
+                showOffline: !_isGuestAccount && syncState.offline,
+                onRetry: () => _syncInBackground(showFeedback: true),
+              ),
             ),
 
             // 1c. Free Hit indicator (limited-overs, after a no-ball)
@@ -1578,54 +1636,67 @@ class _ScoringScreenState extends State<ScoringScreen> {
                                                 ),
                                               );
                                             },
-                                            child: Text.rich(
+                                            child: ValueListenableBuilder<
+                                                ({
+                                                  String label,
+                                                  String? detail,
+                                                  _BroadcastCueTone tone,
+                                                  int seq,
+                                                })?>(
                                               key: ValueKey(
                                                 '${inn.totalRuns}/${inn.wickets}',
                                               ),
-                                              TextSpan(
-                                                children: [
+                                              valueListenable: _eventCue,
+                                              builder: (_, cue, _) =>
+                                                  Text.rich(
                                                 TextSpan(
-                                                  text: '${inn.totalRuns}',
-                                                  style: creaseNumeralStyle(
-                                                    fontSize: (inn.isFreeHit &&
-                                                            recentWicket !=
-                                                                null)
-                                                        ? 52
-                                                        : 60,
-                                                    fontWeight: FontWeight.w700,
-                                                    letterSpacing: -1.6,
-                                                    height: 0.98,
-                                                    color: switch (
-                                                        _eventCue?.tone) {
-                                                      _BroadcastCueTone
-                                                            .boundary =>
-                                                        c.pitchGreen,
-                                                      _BroadcastCueTone
-                                                            .wicket =>
-                                                        c.wicketRed,
-                                                      _BroadcastCueTone
-                                                            .milestone =>
-                                                        c.milestoneGold,
-                                                      null => c.inkPrimary,
-                                                    },
-                                                  ),
-                                                ),
-                                                  TextSpan(
-                                                    text: '/${inn.wickets}',
-                                                    style: creaseNumeralStyle(
-                                                      fontSize: (inn.isFreeHit &&
-                                                              recentWicket !=
-                                                                  null)
-                                                          ? 40
-                                                          : 46,
-                                                      fontWeight:
-                                                          FontWeight.w500,
-                                                      letterSpacing: -0.8,
-                                                      height: 0.98,
-                                                      color: c.inkSecondary,
+                                                  children: [
+                                                    TextSpan(
+                                                      text: '${inn.totalRuns}',
+                                                      style: creaseNumeralStyle(
+                                                        fontSize: (inn
+                                                                    .isFreeHit &&
+                                                                recentWicket !=
+                                                                    null)
+                                                            ? 52
+                                                            : 60,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        letterSpacing: -1.6,
+                                                        height: 0.98,
+                                                        color:
+                                                            switch (cue?.tone) {
+                                                          _BroadcastCueTone
+                                                                .boundary =>
+                                                            c.pitchGreen,
+                                                          _BroadcastCueTone
+                                                                .wicket =>
+                                                            c.wicketRed,
+                                                          _BroadcastCueTone
+                                                                .milestone =>
+                                                            c.milestoneGold,
+                                                          null => c.inkPrimary,
+                                                        },
+                                                      ),
                                                     ),
-                                                  ),
-                                                ],
+                                                    TextSpan(
+                                                      text: '/${inn.wickets}',
+                                                      style: creaseNumeralStyle(
+                                                        fontSize: (inn
+                                                                    .isFreeHit &&
+                                                                recentWicket !=
+                                                                    null)
+                                                            ? 40
+                                                            : 46,
+                                                        fontWeight:
+                                                            FontWeight.w500,
+                                                        letterSpacing: -0.8,
+                                                        height: 0.98,
+                                                        color: c.inkSecondary,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
                                               ),
                                             ),
                                           ),
@@ -1718,35 +1789,48 @@ class _ScoringScreenState extends State<ScoringScreen> {
                   );
                 },
               ),
-                  if (_eventCue != null)
-                    Positioned(
-                      top: 6,
-                      left: 20,
-                      right: 20,
-                      child: IgnorePointer(
-                        child: Center(
-                          child: _BroadcastEventPill(
-                            key: ValueKey(_eventCue!.seq),
-                            label: _eventCue!.label,
-                            detail: _eventCue!.detail,
-                            tone: _eventCue!.tone,
-                          ),
-                        ),
-                      ),
-                    )
-                  else if (_lastUndoneBall != null)
-                    Positioned(
-                      top: 6,
-                      left: 20,
-                      right: 20,
-                      child: Center(
-                        child: _UndoRedoPill(
-                          key: ValueKey('undo-$_undoRedoSeq'),
-                          shortMark: _lastUndoneBall!.shortMark,
-                          onRedo: _redoLastUndoneBall,
-                        ),
-                      ),
+                  Positioned(
+                    top: 6,
+                    left: 20,
+                    right: 20,
+                    child: ValueListenableBuilder<
+                        ({
+                          String label,
+                          String? detail,
+                          _BroadcastCueTone tone,
+                          int seq,
+                        })?>(
+                      valueListenable: _eventCue,
+                      builder: (_, cue, _) {
+                        if (cue != null) {
+                          return IgnorePointer(
+                            child: Center(
+                              child: _BroadcastEventPill(
+                                key: ValueKey(cue.seq),
+                                label: cue.label,
+                                detail: cue.detail,
+                                tone: cue.tone,
+                              ),
+                            ),
+                          );
+                        }
+                        return ValueListenableBuilder<
+                            ({BallEvent ball, int seq})?>(
+                          valueListenable: _lastUndoneBall,
+                          builder: (_, undone, _) {
+                            if (undone == null) return const SizedBox.shrink();
+                            return Center(
+                              child: _UndoRedoPill(
+                                key: ValueKey('undo-${undone.seq}'),
+                                shortMark: undone.ball.shortMark,
+                                onRedo: _redoLastUndoneBall,
+                              ),
+                            );
+                          },
+                        );
+                      },
                     ),
+                  ),
                 ],
               ),
             ),

@@ -205,20 +205,31 @@ extension LocalEventStoreTournaments on LocalEventStore {
           .eq('tournament_id', tournamentId)
           .order('created_at', ascending: true);
 
+      final matchIds = <String>[
+        for (final raw in (mRows as List))
+          if ((raw as Map)['id'] is String) raw['id'] as String,
+      ];
+
       final derived = <DerivedMatchState>[];
-      for (final raw in (mRows as List)) {
-        final mid = (raw as Map)['id'] as String?;
-        if (mid == null) continue;
-        final bundle = await fetchRemoteMatch(mid);
-        if (bundle != null) {
-          derived.add(
-            CricketEngine.derive(
-              bundle.config,
-              bundle.events,
-              playerNamesById: bundle.playerNamesById,
-              teamNamesById: {...teamNames, ...bundle.teamNamesById},
-            ),
-          );
+      // Fetch match bundles in small parallel chunks (4 at a time) instead of
+      // strictly sequential RPCs.
+      for (var i = 0; i < matchIds.length; i += 4) {
+        final chunk = matchIds.sublist(
+          i,
+          (i + 4).clamp(0, matchIds.length),
+        );
+        final bundles = await Future.wait(chunk.map(fetchRemoteMatch));
+        for (final bundle in bundles) {
+          if (bundle != null) {
+            derived.add(
+              CricketEngine.derive(
+                bundle.config,
+                bundle.events,
+                playerNamesById: bundle.playerNamesById,
+                teamNamesById: {...teamNames, ...bundle.teamNamesById},
+              ),
+            );
+          }
         }
       }
 
@@ -232,30 +243,101 @@ extension LocalEventStoreTournaments on LocalEventStore {
 
   Future<bool> pullRemoteTournamentToLocal(String tournamentId) async {
     try {
-      final fetched = await fetchRemoteTournament(tournamentId);
-      if (fetched == null) return false;
+      final client = Supabase.instance.client;
+      final tRow = await client
+          .from('tournaments')
+          .select(LocalEventStore._tournamentSelectCols)
+          .eq('id', tournamentId)
+          .maybeSingle();
+      if (tRow == null) return false;
+
+      final ttRows = await client
+          .from('tournament_teams')
+          .select(LocalEventStore._tournamentTeamSelectCols)
+          .eq('tournament_id', tournamentId)
+          .order('seed_order', ascending: true);
+
+      final teamIds = <String>{
+        for (final r in (ttRows as List))
+          if ((r as Map)['team_id'] != null) r['team_id'].toString(),
+      };
+      final teamNames = Map<String, String>.from(directory.teamNamesById);
+      if (teamIds.isNotEmpty) {
+        final tNamesRows = await client
+            .from('teams')
+            .select('id, name')
+            .inFilter('id', teamIds.toList());
+        for (final r in (tNamesRows as List)) {
+          final m = r as Map;
+          teamNames[m['id'].toString()] = m['name'].toString();
+        }
+      }
+
+      final entries = ttRows
+          .map(
+            (r) => TournamentTeamEntry.fromMap(
+              Map<String, Object?>.from(r as Map),
+              teamNamesById: teamNames,
+            ),
+          )
+          .toList();
+
+      final tournament = Tournament.fromMap(
+        Map<String, Object?>.from(tRow),
+        entries: entries,
+      );
+
+      final mRows = await client
+          .from('matches')
+          .select('id')
+          .eq('tournament_id', tournamentId)
+          .order('created_at', ascending: true);
+      final matchIds = <String>[
+        for (final raw in (mRows as List))
+          if ((raw as Map)['id'] is String) raw['id'] as String,
+      ];
+
       final db = await database;
-      await db.insert(
-        'tournaments',
-        fetched.tournament.copyWith(synced: true).toMap(),
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-      await db.delete(
-        'tournament_teams',
-        where: 'tournament_id = ?',
-        whereArgs: [tournamentId],
-      );
-      final batch = db.batch();
-      for (final e in fetched.tournament.entries) {
-        batch.insert(
-          'tournament_teams',
-          e.toMap(),
+      await db.transaction((txn) async {
+        await txn.insert(
+          'tournaments',
+          tournament.copyWith(synced: true).toMap(),
           conflictAlgorithm: ConflictAlgorithm.replace,
         );
+        await txn.delete(
+          'tournament_teams',
+          where: 'tournament_id = ?',
+          whereArgs: [tournamentId],
+        );
+        final batch = txn.batch();
+        for (final e in tournament.entries) {
+          batch.insert(
+            'tournament_teams',
+            e.toMap(),
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        await batch.commit(noResult: true);
+      });
+
+      // Pull each match bundle ONCE (instead of 2N RPCs) in parallel chunks,
+      // then refresh directory & summaries once at the end.
+      final pulledIds = <String>[];
+      for (var i = 0; i < matchIds.length; i += 4) {
+        final chunk = matchIds.sublist(
+          i,
+          (i + 4).clamp(0, matchIds.length),
+        );
+        final results = await Future.wait(
+          chunk.map((id) => pullRemoteMatchToLocal(id, deferRefresh: true)),
+        );
+        for (var j = 0; j < chunk.length; j++) {
+          if (results[j]) pulledIds.add(chunk[j]);
+        }
       }
-      await batch.commit(noResult: true);
-      for (final m in fetched.matches) {
-        await pullRemoteMatchToLocal(m.config.id);
+      await refreshDirectory();
+      if (pulledIds.isNotEmpty) {
+        await refreshMatchSummariesBatch(pulledIds);
       }
       return true;
     } catch (_) {

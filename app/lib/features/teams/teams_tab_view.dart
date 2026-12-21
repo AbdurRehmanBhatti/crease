@@ -52,6 +52,72 @@ class TeamsTabView extends StatefulWidget {
 class _TeamsTabViewState extends State<TeamsTabView> {
   final _searchCtrl = TextEditingController();
 
+  // Precomputed O(M) win/loss lookup tables so search keystrokes and card
+  // builds stay O(1) instead of scanning all match summaries per team.
+  Map<String, ({int played, int won, int lost})> _recordsById = const {};
+  Map<String, ({int played, int won, int lost})> _recordsByLowerName = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    _rebuildRecordMaps();
+  }
+
+  @override
+  void didUpdateWidget(covariant TeamsTabView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.matchSummaries, widget.matchSummaries) ||
+        !identical(oldWidget.matches, widget.matches)) {
+      _rebuildRecordMaps();
+    }
+  }
+
+  void _rebuildRecordMaps() {
+    final entries = widget.matchSummaries ??
+        widget.matches.map(MatchSummaryEntry.fromDerived).toList();
+    final byId = <String, ({int played, int won, int lost})>{};
+    final byName = <String, ({int played, int won, int lost})>{};
+
+    void bump(
+      Map<String, ({int played, int won, int lost})> map,
+      String key,
+      bool won,
+      bool lost,
+    ) {
+      final prev = map[key] ?? (played: 0, won: 0, lost: 0);
+      map[key] = (
+        played: prev.played + 1,
+        won: prev.won + (won ? 1 : 0),
+        lost: prev.lost + (lost ? 1 : 0),
+      );
+    }
+
+    for (final m in entries) {
+      if (m.summary.status != MatchStatus.completed) continue;
+      final winner = m.summary.winnerSide;
+      final cfg = m.config;
+
+      final aWon = winner == MatchSide.a;
+      final aLost = winner != null && winner != MatchSide.a;
+      if (cfg.teamAId != null && cfg.teamAId!.isNotEmpty) {
+        bump(byId, cfg.teamAId!, aWon, aLost);
+      }
+      final aKey = cfg.teamA.trim().toLowerCase();
+      if (aKey.isNotEmpty) bump(byName, aKey, aWon, aLost);
+
+      final bWon = winner == MatchSide.b;
+      final bLost = winner != null && winner != MatchSide.b;
+      if (cfg.teamBId != null && cfg.teamBId!.isNotEmpty) {
+        bump(byId, cfg.teamBId!, bWon, bLost);
+      }
+      final bKey = cfg.teamB.trim().toLowerCase();
+      if (bKey.isNotEmpty && bKey != aKey) bump(byName, bKey, bWon, bLost);
+    }
+
+    _recordsById = byId;
+    _recordsByLowerName = byName;
+  }
+
   @override
   void dispose() {
     _searchCtrl.dispose();
@@ -62,24 +128,12 @@ class _TeamsTabViewState extends State<TeamsTabView> {
     String teamName, {
     String? teamId,
   }) {
-    final entries = widget.matchSummaries ??
-        widget.matches.map(MatchSummaryEntry.fromDerived).toList();
-    var p = 0, w = 0, l = 0;
-    for (final m in entries) {
-      if (m.summary.status != MatchStatus.completed) continue;
-      final side = m.config.sideForTeam(
-        teamId: teamId,
-        teamName: teamName,
-      );
-      if (side == null) continue;
-      p++;
-      if (m.summary.winnerSide == side) {
-        w++;
-      } else if (m.summary.winnerSide != null) {
-        l++;
-      }
+    if (teamId != null && teamId.isNotEmpty) {
+      final byId = _recordsById[teamId];
+      if (byId != null) return byId;
     }
-    return (played: p, won: w, lost: l);
+    return _recordsByLowerName[teamName.trim().toLowerCase()] ??
+        (played: 0, won: 0, lost: 0);
   }
 
   Widget _buildTeamCard(

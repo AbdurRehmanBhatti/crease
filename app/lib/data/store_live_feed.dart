@@ -114,14 +114,15 @@ extension LocalEventStoreLiveFeed on LocalEventStore {
     String matchId, {
     MatchConfig? config,
     List<BallEvent>? events,
+    DerivedMatchState? derived,
   }) async {
     try {
       if (!isSignedInAccount) return;
-      final cfg = config ?? await getMatch(matchId);
+      final cfg = config ?? derived?.config ?? await getMatch(matchId);
       if (cfg == null || cfg.isDemo) return;
       final evs = events ?? await getBallEvents(matchId);
-      final derived = deriveMatch(cfg, evs);
-      final payload = buildLiveSummaryPayload(cfg, evs, derived);
+      final state = derived ?? deriveMatch(cfg, evs);
+      final payload = buildLiveSummaryPayload(cfg, evs, state);
 
       await Supabase.instance.client.from('match_live_summary').upsert(
         payload,

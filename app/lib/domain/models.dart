@@ -129,12 +129,14 @@ enum BroadcastVisibility {
           : BroadcastVisibility.unlisted;
 }
 
+final _placeholderPlayerNameRe =
+    RegExp(r'^(batter|bowler|opener)\s*\d+$', caseSensitive: false);
+
 /// Returns true if [name] is a generic placeholder label like "Batter 1" or "Bowler 2".
 bool isPlaceholderPlayerName(String name) {
   final t = name.trim();
   if (t.isEmpty) return true;
-  return RegExp(r'^(batter|bowler|opener)\s*\d+$', caseSensitive: false)
-      .hasMatch(t);
+  return _placeholderPlayerNameRe.hasMatch(t);
 }
 
 @immutable

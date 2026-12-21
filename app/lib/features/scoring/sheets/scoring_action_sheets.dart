@@ -602,6 +602,9 @@ Future<WicketSheetResult?> showRecordWicketSheet(
                                 wt != WicketType.runOut &&
                                 wt != WicketType.hitWicket) {
                               deliveryExtra = ExtraType.none;
+                            } else if (wt != WicketType.runOut &&
+                                deliveryExtra == ExtraType.noBall) {
+                              deliveryExtra = ExtraType.none;
                             }
                             if (wt != WicketType.runOut) {
                               completedRuns = 0;
@@ -638,7 +641,8 @@ Future<WicketSheetResult?> showRecordWicketSheet(
                           for (final ex in [
                             ExtraType.none,
                             ExtraType.wide,
-                            ExtraType.noBall,
+                            if (selectedType == WicketType.runOut)
+                              ExtraType.noBall,
                           ])
                             ChoiceChip(
                               label: Text(

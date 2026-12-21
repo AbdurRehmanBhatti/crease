@@ -282,14 +282,24 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
     return rows.map(BallEvent.fromMap).toList();
   }
 
-  Future<void> appendBallEvent(BallEvent event) async {
+  Future<void> appendBallEvent(
+    BallEvent event, {
+    MatchConfig? config,
+    List<BallEvent>? allEvents,
+    DerivedMatchState? derived,
+  }) async {
     final db = await database;
     await db.insert(
       'ball_events',
       event.toMap(),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
-    await refreshMatchSummary(event.matchId);
+    await refreshMatchSummary(
+      event.matchId,
+      config: config,
+      events: allEvents,
+      derived: derived,
+    );
   }
 
   Future<void> appendBallEventsBatch(List<BallEvent> events) async {
@@ -476,7 +486,10 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
     return config;
   }
 
-  Future<bool> pullRemoteMatchToLocal(String matchId) async {
+  Future<bool> pullRemoteMatchToLocal(
+    String matchId, {
+    bool deferRefresh = false,
+  }) async {
     try {
       final raw = await Supabase.instance.client.rpc(
         'get_live_match_bundle',
@@ -496,29 +509,53 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
       final matchMap = Map<String, Object?>.from(config.toMap());
       matchMap['synced'] = 1;
       matchMap['balls_hydrated'] = 1;
-      await db.insert(
-        'matches',
-        matchMap,
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
 
-      // Cache remote players locally so scorecards resolve names offline too
+      // Pre-query distinct local team IDs once instead of N+1 SELECTs inside
+      // the players loop.
       final rawPlayers = (bundle['players'] as List?) ?? const [];
-      final batch = db.batch();
+      final parsedPlayers = <PlayerProfile>[];
+      final candidateTeamIds = <String>{};
       for (final p in rawPlayers) {
         if (p is Map) {
-          final pm = Map<String, Object?>.from(p);
-          final prof = PlayerProfile.fromMap(pm).copyWith(synced: true);
-          // Only insert player if its parent team exists locally (avoid FK violation)
-          final hasTeam = (await db.query(
-            'teams',
-            columns: ['id'],
-            where: 'id = ?',
-            whereArgs: [prof.teamId],
-            limit: 1,
-          ))
-              .isNotEmpty;
-          if (hasTeam) {
+          final prof = PlayerProfile.fromMap(Map<String, Object?>.from(p))
+              .copyWith(synced: true);
+          parsedPlayers.add(prof);
+          if (prof.teamId.isNotEmpty) candidateTeamIds.add(prof.teamId);
+        }
+      }
+      final existingTeamIds = <String>{};
+      if (candidateTeamIds.isNotEmpty) {
+        final ids = candidateTeamIds.toList();
+        final placeholders = List.filled(ids.length, '?').join(', ');
+        final teamRows = await db.query(
+          'teams',
+          columns: ['id'],
+          where: 'id IN ($placeholders)',
+          whereArgs: ids,
+        );
+        for (final r in teamRows) {
+          final id = r['id']?.toString();
+          if (id != null) existingTeamIds.add(id);
+        }
+      }
+
+      final rawEvents = (bundle['events'] as List?) ?? const [];
+      final parsedEvents = <BallEvent>[
+        for (final r in rawEvents)
+          if (r is Map)
+            BallEvent.fromMap(Map<String, Object?>.from(r))
+                .copyWith(synced: true),
+      ];
+
+      await db.transaction((txn) async {
+        await txn.insert(
+          'matches',
+          matchMap,
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+        final batch = txn.batch();
+        for (final prof in parsedPlayers) {
+          if (existingTeamIds.contains(prof.teamId)) {
             batch.insert(
               'players',
               prof.toMap(),
@@ -526,112 +563,134 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
             );
           }
         }
-      }
-
-      final rawEvents = (bundle['events'] as List?) ?? const [];
-      for (final r in rawEvents) {
-        if (r is Map) {
-          final ev = BallEvent.fromMap(Map<String, Object?>.from(r))
-              .copyWith(synced: true);
+        for (final ev in parsedEvents) {
           batch.insert(
             'ball_events',
             ev.toMap(),
             conflictAlgorithm: ConflictAlgorithm.replace,
           );
         }
+        await batch.commit(noResult: true);
+      });
+
+      if (!deferRefresh) {
+        await refreshDirectory();
+        await refreshMatchSummary(
+          matchId,
+          config: config,
+          events: parsedEvents,
+        );
       }
-      await batch.commit(noResult: true);
-      await refreshDirectory();
-      await refreshMatchSummary(matchId, config: config);
       return true;
     } catch (_) {
       return false;
     }
   }
 
-  Future<void> ensureMatchSyncedToSupabase(String matchId) async {
+  Future<bool> ensureMatchSyncedToSupabase(
+    String matchId, {
+    MatchConfig? match,
+    bool syncLiveSummary = true,
+    bool force = false,
+  }) async {
     final uid = signedInUserId;
-    if (uid == null) return;
-    final match = await getMatch(matchId);
-    if (match == null || match.isDemo) return;
+    if (uid == null) return false;
+    final db = await database;
+    if (!force) {
+      final rows = await db.query(
+        'matches',
+        columns: ['synced', 'is_demo'],
+        where: 'id = ?',
+        whereArgs: [matchId],
+        limit: 1,
+      );
+      if (rows.isEmpty) return false;
+      if ((rows.first['is_demo'] as num? ?? 0) != 0) return false;
+      if ((rows.first['synced'] as num? ?? 0) == 1) return false;
+    }
+    final resolvedMatch = match ?? await getMatch(matchId);
+    if (resolvedMatch == null || resolvedMatch.isDemo) return false;
 
     final client = Supabase.instance.client;
-    if (match.tournamentId != null && match.tournamentId!.isNotEmpty) {
-      await syncTournamentToSupabase(match.tournamentId!);
+    if (resolvedMatch.tournamentId != null &&
+        resolvedMatch.tournamentId!.isNotEmpty) {
+      await syncTournamentToSupabase(resolvedMatch.tournamentId!);
     }
-    if (match.teamAId != null && match.teamAId!.isNotEmpty) {
-      await syncTeamToSupabase(match.teamAId!);
+    if (resolvedMatch.teamAId != null && resolvedMatch.teamAId!.isNotEmpty) {
+      await syncTeamToSupabase(resolvedMatch.teamAId!);
     }
-    if (match.teamBId != null && match.teamBId!.isNotEmpty) {
-      await syncTeamToSupabase(match.teamBId!);
+    if (resolvedMatch.teamBId != null && resolvedMatch.teamBId!.isNotEmpty) {
+      await syncTeamToSupabase(resolvedMatch.teamBId!);
     }
 
     final existingMatch = await client
         .from('matches')
         .select('id, owner_id')
-        .eq('id', match.id)
+        .eq('id', resolvedMatch.id)
         .maybeSingle();
 
     final sharedFields = <String, Object?>{
-      'team_a_id': match.teamAId,
-      'team_b_id': match.teamBId,
-      'team_a': match.teamA,
-      'team_b': match.teamB,
-      'batting_first_side': match.battingFirstSide.name,
-      'toss_winner_side': match.tossWinnerSide?.name,
-      'toss_decision': match.tossDecision?.name,
-      'overs_limit': match.oversLimit,
-      'players_per_side': match.playersPerSide,
-      'last_man_stands': match.lastManStands,
-      'max_overs_per_bowler': match.maxOversPerBowler,
-      'format_label': match.formatLabel,
-      'opening_striker_1_id': match.openingStriker1Id,
-      'opening_non_striker_1_id': match.openingNonStriker1Id,
-      'opening_bowler_1_id': match.openingBowler1Id,
-      'opening_striker_2_id': match.openingStriker2Id,
-      'opening_non_striker_2_id': match.openingNonStriker2Id,
-      'opening_bowler_2_id': match.openingBowler2Id,
-      'team_a_player_ids': match.teamAPlayerIds,
-      'team_b_player_ids': match.teamBPlayerIds,
-      'ad_hoc_players': match.adHocPlayers,
-      'tournament_stage': match.tournamentStage,
-      'fixture_index': match.fixtureIndex,
-      'is_test_match': match.isTestMatch,
-      'declared_innings': match.declaredInnings,
-      'follow_on_enforced': match.followOnEnforced,
-      'first_innings_target_override': match.firstInningsTargetOverride,
-      'visibility': match.visibility.name,
-      'venue': match.venue,
-      'scheduled_at': match.scheduledAt?.millisecondsSinceEpoch,
-      'started_at': match.startedAt?.millisecondsSinceEpoch,
+      'team_a_id': resolvedMatch.teamAId,
+      'team_b_id': resolvedMatch.teamBId,
+      'team_a': resolvedMatch.teamA,
+      'team_b': resolvedMatch.teamB,
+      'batting_first_side': resolvedMatch.battingFirstSide.name,
+      'toss_winner_side': resolvedMatch.tossWinnerSide?.name,
+      'toss_decision': resolvedMatch.tossDecision?.name,
+      'overs_limit': resolvedMatch.oversLimit,
+      'players_per_side': resolvedMatch.playersPerSide,
+      'last_man_stands': resolvedMatch.lastManStands,
+      'max_overs_per_bowler': resolvedMatch.maxOversPerBowler,
+      'format_label': resolvedMatch.formatLabel,
+      'opening_striker_1_id': resolvedMatch.openingStriker1Id,
+      'opening_non_striker_1_id': resolvedMatch.openingNonStriker1Id,
+      'opening_bowler_1_id': resolvedMatch.openingBowler1Id,
+      'opening_striker_2_id': resolvedMatch.openingStriker2Id,
+      'opening_non_striker_2_id': resolvedMatch.openingNonStriker2Id,
+      'opening_bowler_2_id': resolvedMatch.openingBowler2Id,
+      'team_a_player_ids': resolvedMatch.teamAPlayerIds,
+      'team_b_player_ids': resolvedMatch.teamBPlayerIds,
+      'ad_hoc_players': resolvedMatch.adHocPlayers,
+      'tournament_stage': resolvedMatch.tournamentStage,
+      'fixture_index': resolvedMatch.fixtureIndex,
+      'is_test_match': resolvedMatch.isTestMatch,
+      'declared_innings': resolvedMatch.declaredInnings,
+      'follow_on_enforced': resolvedMatch.followOnEnforced,
+      'first_innings_target_override': resolvedMatch.firstInningsTargetOverride,
+      'visibility': resolvedMatch.visibility.name,
+      'venue': resolvedMatch.venue,
+      'scheduled_at': resolvedMatch.scheduledAt?.millisecondsSinceEpoch,
+      'started_at': resolvedMatch.startedAt?.millisecondsSinceEpoch,
     };
 
     if (existingMatch == null) {
       await client.from('matches').insert({
-        'id': match.id,
+        'id': resolvedMatch.id,
         'owner_id': uid,
-        'tournament_id': match.tournamentId,
-        'is_demo': match.isDemo,
-        'created_at': match.createdAt.millisecondsSinceEpoch,
+        'tournament_id': resolvedMatch.tournamentId,
+        'is_demo': resolvedMatch.isDemo,
+        'created_at': resolvedMatch.createdAt.millisecondsSinceEpoch,
         ...sharedFields,
       });
     } else {
       final isOwner = existingMatch['owner_id'] == uid;
       await client.from('matches').update({
         ...sharedFields,
-        if (isOwner) 'tournament_id': match.tournamentId,
-        if (isOwner) 'is_demo': match.isDemo,
-      }).eq('id', match.id);
+        if (isOwner) 'tournament_id': resolvedMatch.tournamentId,
+        if (isOwner) 'is_demo': resolvedMatch.isDemo,
+      }).eq('id', resolvedMatch.id);
     }
 
-    final db = await database;
     await db.update(
       'matches',
       {'synced': 1},
       where: 'id = ?',
       whereArgs: [matchId],
     );
-    await syncMatchLiveSummary(matchId, config: match);
+    if (syncLiveSummary) {
+      await syncMatchLiveSummary(matchId, config: resolvedMatch);
+    }
+    return true;
   }
 
   Future<int> syncPendingToSupabase(String matchId) async {
@@ -641,7 +700,11 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
       final match = await getMatch(matchId);
       if (match == null || match.isDemo) return 0;
 
-      await ensureMatchSyncedToSupabase(matchId);
+      final matchWasSyncedNow = await ensureMatchSyncedToSupabase(
+        matchId,
+        match: match,
+        syncLiveSummary: false,
+      );
 
       final db = await database;
       final unsyncedRows = await db.query(
@@ -650,7 +713,12 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
         whereArgs: [matchId],
         orderBy: 'innings_number ASC, sequence_number ASC',
       );
-      if (unsyncedRows.isEmpty) return 0;
+      if (unsyncedRows.isEmpty) {
+        if (matchWasSyncedNow) {
+          await syncMatchLiveSummary(matchId, config: match);
+        }
+        return 0;
+      }
 
       final events = unsyncedRows.map(BallEvent.fromMap).toList();
       final client = Supabase.instance.client;
@@ -724,8 +792,22 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
       }
       await batch.commit(noResult: true);
       await markMatchSummarySynced(matchId);
-      await syncMatchLiveSummary(matchId, config: match);
-      await syncMatchPlayerStatsIfReady(matchId, config: match);
+
+      // Derive once and reuse across live summary + cloud player stats push.
+      final allEvents = await getBallEvents(matchId);
+      final derived = deriveMatch(match, allEvents);
+      await syncMatchLiveSummary(
+        matchId,
+        config: match,
+        events: allEvents,
+        derived: derived,
+      );
+      await syncMatchPlayerStatsIfReady(
+        matchId,
+        config: match,
+        events: allEvents,
+        derived: derived,
+      );
       return events.length;
     } catch (e) {
       if (kDebugMode) debugPrint('syncPendingToSupabase skipped: $e');
@@ -795,14 +877,28 @@ extension LocalEventStoreMatchesBalls on LocalEventStore {
           .or('team_a_id.eq.$teamId,team_b_id.eq.$teamId')
           .order('created_at', ascending: false)
           .limit(30);
-      var pulled = 0;
-      for (final raw in (rows as List)) {
-        final mid = (raw as Map)['id'] as String?;
-        if (mid != null && await pullRemoteMatchToLocal(mid)) {
-          pulled++;
+      final matchIds = <String>[
+        for (final raw in (rows as List))
+          if ((raw as Map)['id'] is String) raw['id'] as String,
+      ];
+      final pulledIds = <String>[];
+      for (var i = 0; i < matchIds.length; i += 4) {
+        final chunk = matchIds.sublist(
+          i,
+          (i + 4).clamp(0, matchIds.length),
+        );
+        final results = await Future.wait(
+          chunk.map((mid) => pullRemoteMatchToLocal(mid, deferRefresh: true)),
+        );
+        for (var j = 0; j < chunk.length; j++) {
+          if (results[j]) pulledIds.add(chunk[j]);
         }
       }
-      return pulled;
+      if (pulledIds.isNotEmpty) {
+        await refreshDirectory();
+        await refreshMatchSummariesBatch(pulledIds);
+      }
+      return pulledIds.length;
     } catch (_) {
       return 0;
     }

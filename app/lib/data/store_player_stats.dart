@@ -5,7 +5,7 @@ extension LocalEventStorePlayerStats on LocalEventStore {
   static const int _statsIsolateThreshold = 5;
 
   Future<void> _writePlayerStatsForMatchesBatch(
-    Database db,
+    DatabaseExecutor db,
     List<String> matchIds,
     List<PlayerMatchStatRecord> rows,
   ) async {

@@ -839,6 +839,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                                 _profile.avatarUrl!,
                                                 width: double.infinity,
                                                 height: double.infinity,
+                                                cacheWidth: (58 *
+                                                        MediaQuery
+                                                            .devicePixelRatioOf(
+                                                          context,
+                                                        ))
+                                                    .round()
+                                                    .clamp(64, 256),
                                                 fit: BoxFit.cover,
                                                 errorBuilder: (_, _, _) =>
                                                     _profile

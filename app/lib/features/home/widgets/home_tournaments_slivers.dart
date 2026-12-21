@@ -69,6 +69,16 @@ List<Widget> buildHomeTournamentsSlivers(
     ];
   }
 
+  // Pre-group matches by tournamentId once in O(M) instead of scanning all
+  // tournament matches inside itemBuilder on every scroll frame.
+  final matchesByTournamentId = <String, List<DerivedMatchState>>{};
+  for (final m in tournamentMatches) {
+    final tid = m.config.tournamentId;
+    if (tid != null && tid.isNotEmpty) {
+      (matchesByTournamentId[tid] ??= <DerivedMatchState>[]).add(m);
+    }
+  }
+
   return [
     SliverToBoxAdapter(
       child: Padding(
@@ -86,9 +96,8 @@ List<Widget> buildHomeTournamentsSlivers(
         separatorBuilder: (_, _) => const SizedBox(height: 10),
         itemBuilder: (context, index) {
           final t = tournaments[index];
-          final tMatches = tournamentMatches
-              .where((m) => m.config.tournamentId == t.id)
-              .toList();
+          final tMatches =
+              matchesByTournamentId[t.id] ?? const <DerivedMatchState>[];
           final overview = TournamentEngine.deriveOverview(t, tMatches);
           final subtitle = overview.champion != null
               ? 'Champion: ${overview.champion} · ${t.formatLabel}'

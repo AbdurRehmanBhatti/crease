@@ -345,9 +345,17 @@ extension LocalEventStoreSyncAuth on LocalEventStore {
     }
 
     var matchesSaved = 0;
-    final matches = await listMatches();
-    for (final m in matches.where((m) => !m.isDemo)) {
-      final pushed = await syncPendingToSupabase(m.id);
+    final dirtyMatchRows = await db.rawQuery(
+      'SELECT id FROM matches '
+      'WHERE is_demo = 0 '
+      '  AND (synced = 0 '
+      '    OR id IN (SELECT DISTINCT match_id FROM ball_events WHERE synced = 0)) '
+      'ORDER BY created_at DESC',
+    );
+    for (final row in dirtyMatchRows) {
+      final id = row['id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      final pushed = await syncPendingToSupabase(id);
       if (pushed > 0) matchesSaved++;
     }
 
@@ -427,9 +435,18 @@ extension LocalEventStoreSyncAuth on LocalEventStore {
       total++;
     }
 
-    final matches = await listMatches();
-    for (final m in matches.where((m) => !m.isDemo)) {
-      total += await syncPendingToSupabase(m.id);
+    final db = await database;
+    final dirtyMatchRows = await db.rawQuery(
+      'SELECT id FROM matches '
+      'WHERE is_demo = 0 '
+      '  AND (synced = 0 '
+      '    OR id IN (SELECT DISTINCT match_id FROM ball_events WHERE synced = 0)) '
+      'ORDER BY created_at DESC',
+    );
+    for (final row in dirtyMatchRows) {
+      final id = row['id']?.toString();
+      if (id == null || id.isEmpty) continue;
+      total += await syncPendingToSupabase(id);
     }
 
     return total;

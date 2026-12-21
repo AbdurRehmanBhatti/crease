@@ -45,24 +45,69 @@ class CricketEngine {
       teamA: _teamName(config, MatchSide.a, teamNamesById),
       teamB: _teamName(config, MatchSide.b, teamNamesById),
     );
-    final resolvedNames = <String, String>{
-      ...resolvedConfig.adHocPlayers,
-      ...playerNamesById,
-    };
+    final resolvedNames = resolvedConfig.adHocPlayers.isEmpty
+        ? playerNamesById
+        : Map<String, String>.unmodifiable(<String, String>{
+            ...resolvedConfig.adHocPlayers,
+            ...playerNamesById,
+          });
 
-    final activeEvents = allEvents.where((e) => !e.voided).toList()
-      ..sort((a, b) => a.sequenceNumber.compareTo(b.sequenceNumber));
+    // Single pass over allEvents: count unsynced, filter non-voided, bucket
+    // into innings 1..4, and detect whether sequence numbers are already sorted.
+    var unsyncedCount = 0;
+    var hasActiveEvents = false;
+    final inn1Events = <BallEvent>[];
+    final inn2Events = <BallEvent>[];
+    final inn3Events = <BallEvent>[];
+    final inn4Events = <BallEvent>[];
+    var inn1Sorted = true;
+    var inn2Sorted = true;
+    var inn3Sorted = true;
+    var inn4Sorted = true;
 
-    final unsyncedCount = allEvents.where((e) => !e.synced).length;
-
-    final inn1Events =
-        activeEvents.where((e) => e.inningsNumber == 1).toList();
-    final inn2Events =
-        activeEvents.where((e) => e.inningsNumber == 2).toList();
-    final inn3Events =
-        activeEvents.where((e) => e.inningsNumber == 3).toList();
-    final inn4Events =
-        activeEvents.where((e) => e.inningsNumber == 4).toList();
+    for (final e in allEvents) {
+      if (!e.synced) unsyncedCount++;
+      if (e.voided) continue;
+      hasActiveEvents = true;
+      switch (e.inningsNumber) {
+        case 1:
+          if (inn1Events.isNotEmpty &&
+              e.sequenceNumber < inn1Events.last.sequenceNumber) {
+            inn1Sorted = false;
+          }
+          inn1Events.add(e);
+        case 2:
+          if (inn2Events.isNotEmpty &&
+              e.sequenceNumber < inn2Events.last.sequenceNumber) {
+            inn2Sorted = false;
+          }
+          inn2Events.add(e);
+        case 3:
+          if (inn3Events.isNotEmpty &&
+              e.sequenceNumber < inn3Events.last.sequenceNumber) {
+            inn3Sorted = false;
+          }
+          inn3Events.add(e);
+        case 4:
+          if (inn4Events.isNotEmpty &&
+              e.sequenceNumber < inn4Events.last.sequenceNumber) {
+            inn4Sorted = false;
+          }
+          inn4Events.add(e);
+      }
+    }
+    if (!inn1Sorted) {
+      inn1Events.sort((a, b) => a.sequenceNumber.compareTo(b.sequenceNumber));
+    }
+    if (!inn2Sorted) {
+      inn2Events.sort((a, b) => a.sequenceNumber.compareTo(b.sequenceNumber));
+    }
+    if (!inn3Sorted) {
+      inn3Events.sort((a, b) => a.sequenceNumber.compareTo(b.sequenceNumber));
+    }
+    if (!inn4Sorted) {
+      inn4Events.sort((a, b) => a.sequenceNumber.compareTo(b.sequenceNumber));
+    }
 
     final hasDemoChase = resolvedConfig.firstInningsTargetOverride != null;
     final isTest = resolvedConfig.isTestMatch;
@@ -250,7 +295,7 @@ class CricketEngine {
       status = MatchStatus.completed;
       resultSummary = 'Match abandoned (No result)';
     } else if (resolvedConfig.isScheduled &&
-        activeEvents.isEmpty &&
+        !hasActiveEvents &&
         !hasDemoChase) {
       status = MatchStatus.scheduled;
     } else if (finalInn4 != null && finalInn4.isComplete && finalInn3 != null) {
@@ -311,7 +356,7 @@ class CricketEngine {
       winnerSide: winnerSide,
       resultSummary: resultSummary,
       unsyncedCount: unsyncedCount,
-      resolvedPlayerNames: Map.unmodifiable(resolvedNames),
+      resolvedPlayerNames: resolvedNames,
     );
   }
 
@@ -642,7 +687,7 @@ class CricketEngine {
       leadTrailText: leadTrailText,
       canEnforceFollowOn: canEnforceFollowOn,
       unsyncedCount: unsyncedCount,
-      resolvedPlayerNames: Map.unmodifiable(resolvedNames),
+      resolvedPlayerNames: resolvedNames,
     );
   }
 

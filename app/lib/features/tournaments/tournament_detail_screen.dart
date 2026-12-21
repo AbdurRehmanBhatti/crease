@@ -46,6 +46,15 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
   late bool _readOnly;
   RealtimeChannel? _publicRealtimeChannel;
 
+  // Memoized tournament overview & MVP so tab switches / UI toggles don't
+  // re-run TournamentEngine.deriveOverview + StatsEngine.derive on every build.
+  TournamentOverview? _cachedOverview;
+  PlayerCareerStats? _cachedMvp;
+  Tournament? _cachedTournament;
+  List<DerivedMatchState>? _cachedMatches;
+  bool? _cachedUnlockKnockouts;
+  Object? _cachedDirectory;
+
   @override
   void initState() {
     super.initState();
@@ -1015,23 +1024,36 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
       );
     }
 
-    final overview = TournamentEngine.deriveOverview(
-      t,
-      _matches,
-      forceUnlockKnockouts: _unlockKnockoutsEarly,
-    );
-    final mergedResolved = <String, String>{
-      for (final m in _matches) ...m.resolvedPlayerNames,
-      ...LocalEventStore.instance.directory.playerNamesById,
-    };
-    final mvpList = StatsEngine.byMvp(
-      StatsEngine.derive(
+    final dir = LocalEventStore.instance.directory;
+    if (_cachedOverview == null ||
+        !identical(_cachedTournament, t) ||
+        !identical(_cachedMatches, _matches) ||
+        _cachedUnlockKnockouts != _unlockKnockoutsEarly ||
+        !identical(_cachedDirectory, dir)) {
+      _cachedOverview = TournamentEngine.deriveOverview(
+        t,
         _matches,
-        playerNamesById: mergedResolved,
-        playerUserIdsById: LocalEventStore.instance.directory.playerUserIdsById,
-      ),
-    );
-    final tournamentMvp = mvpList.isNotEmpty ? mvpList.first : null;
+        forceUnlockKnockouts: _unlockKnockoutsEarly,
+      );
+      final mergedResolved = <String, String>{
+        for (final m in _matches) ...m.resolvedPlayerNames,
+        ...dir.playerNamesById,
+      };
+      final mvpList = StatsEngine.byMvp(
+        StatsEngine.derive(
+          _matches,
+          playerNamesById: mergedResolved,
+          playerUserIdsById: dir.playerUserIdsById,
+        ),
+      );
+      _cachedMvp = mvpList.isNotEmpty ? mvpList.first : null;
+      _cachedTournament = t;
+      _cachedMatches = _matches;
+      _cachedUnlockKnockouts = _unlockKnockoutsEarly;
+      _cachedDirectory = dir;
+    }
+    final overview = _cachedOverview!;
+    final tournamentMvp = _cachedMvp;
     final isPureKnockout = t.structure == TournamentStructure.knockout;
 
     final tabs = isPureKnockout

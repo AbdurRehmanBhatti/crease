@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.5.0+7 — 2026-12-21
+
+### Added
+- **Full Any-Ball Editing**: Edit any delivery—including earlier overs from Match Center's Overs tab—across Runs, Extras (`Wide`, `No ball`, `Bye`, `Leg bye`), and Wickets (dismissal type, batter out, fielder, run-out runs), with clean CricketEngine recalculation.
+- **Interactive Match Charts & Drill-Downs**: Added tap/drag scrubbing on Worm & Manhattan charts, plus direct drill-downs from Match MVP, Top Performers, Squad pills, Recent Form chips, Overs timeline deliveries, and Tournament Standings.
+- **Live Broadcast Celebration Cues & Milestone Gold**: Added non-blocking broadcast event pills (`FOUR`, `SIX`, `WICKET`, `50*`, `100*`, `50/100 PARTNERSHIP`, `HAT-TRICK`, `5-WICKET HAUL`), score pulse feedback, and Milestone Gold accents for MVPs, milestones, and tournament champions.
+- **Fluid Motion Polish**: Added gliding segmented-control thumbs, animated count-up numerals, animated Worm/Manhattan chart draws, sweeping partnership & win/loss bars, pop-in over timeline balls, and smooth tab/route transitions.
+
+### Changed
+- **Broadcast Surface Hierarchy (Light & Dark)**: Upgraded Live, Match Center, Pre-Match, and Tournament hero cards with a daylight Pitch-Mint broadcast card in Light Mode and an elevated obsidian broadcast surface in Dark Mode, plus WCAG AA contrast polish.
+- **Scoring & Sync Performance Overhaul**: Memoized live match derivation and isolated transient UI overlays (`ValueNotifier`s) so ball taps derive once instead of 5–7×; skipped redundant cloud sync round-trips for already-synced matches; added DB v24 SQLite indexes; guarded `GlassSurface` keyboard rebuilds; added DPR-scaled `cacheWidth` on avatar/logo images; isolated the 1s Pre-Match countdown timer; and replaced `O(T × M)` / `O(F × M)` scans in Teams and Tournaments with `O(1)` lookup maps.
+
+### Fixed
+- **Non-Blocking Undo/Redo Pill**: Replaced the bottom Undo `SnackBar` (which covered the scoring keypad) with an auto-dismissing top floating Undo/Redo pill.
+- **MCC Laws Compliance**: Disallowed `No ball (+1)` delivery selection for `Hit wicket` and `Stumped` dismissals (restricting No-ball wickets to `Run out`).
+- **Layout & Ergonomics Polish**: Fixed bottom overflow in the Match MVP formula sheet, fixed Free Hit + recent-wicket pill clipping on compact screens, expanded touch targets, and removed accidental long-press delete on Home match cards.
+
 ## 1.4.0+6 — 2026-12-02
 
 ### Added

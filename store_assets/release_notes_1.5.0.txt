@@ -1,0 +1,5 @@
+en-US:
+• Full Any-Ball Editing: edit runs, extras, or wickets on any ball, including earlier overs in Match Center
+• Interactive Charts & Drill-Downs: scrub Worm & Manhattan graphs and tap MVPs, performers, or standings
+• Broadcast Cues & Motion: FOUR, SIX, WICKET & 50*/100* pills, Milestone Gold highlights, and fluid animations
+• Faster Scoring & Sync: snappier ball taps, lighter cloud sync, non-blocking Undo/Redo pill, and refreshed Light Mode cards

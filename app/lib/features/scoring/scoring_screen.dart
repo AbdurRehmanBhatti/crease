@@ -2070,7 +2070,6 @@ enum _BroadcastCueTone { boundary, wicket, milestone }
 
 class _BroadcastEventPill extends StatelessWidget {
   const _BroadcastEventPill({
-    super.key,
     required this.label,
     required this.tone,
     this.detail,
@@ -2190,7 +2189,6 @@ class _BroadcastEventPill extends StatelessWidget {
 
 class _UndoRedoPill extends StatelessWidget {
   const _UndoRedoPill({
-    super.key,
     required this.shortMark,
     required this.onRedo,
   });

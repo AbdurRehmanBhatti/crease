@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.6.0+8 — 2026-12-23
+
+### Added
+- **Floating Pill Dock & Detached Action CTA**: Upgraded Home bottom navigation to a solid, GPU-light full-width floating pill dock paired with a compact self-describing floating action button (`+ Match`, `+ Team`, `+ Tournament`) and re-tap scroll-to-top.
+- **Floating "Now Scoring" Live Mini-Pill**: Displays a 1-tap `Resume →` live score pill above the dock whenever an active local match is running while browsing Live, Teams, or Tournaments.
+- **1:1 Finger-Tracked Gliding Pill Tabs & Sticky Score Strip**: Added `CreaseSegmentedPill` and `CreaseTabBarPill` (binding directly to `TabController.animation` for 1:1 horizontal swipe tracking) across Match Center, Pre-Match Centre, Player Profile, Team Hub, Tournament Detail, Home, and Live, plus a sticky Match Center score strip with 1-tap `Resume scoring` and floating obsidian pill toasts.
+- **Paused Match State Separation**: Local unfinished matches idle for 4+ hours (24+ hours for Tests) now appear under a dedicated `Paused` section and display `PAUSED` badges consistently across Home, Match Center, Scoring, Player Matches, Team Matches, Tournament Fixtures, and Search.
+- **High-Contrast Themes & Accessibility**: Added `CreaseTheme.highContrastLight()` / `highContrastDark()`, live-region `Semantics` on the live score, Dynamic Type resilience on scoring keys/pills, and Urdu RTL directional layout fixes.
+
+### Changed
+- **Frame-0 Optimistic Scoring & Micro-Animations**: Scoring, Undo, and Redo now update the UI and fire haptics on frame 0 via a serialized FIFO SQLite write queue; added instant pointer-down keypad compression, odometer score roll (up on runs, down on Undo), symmetric overlay pill exits, striker glide + swap rotations, `ScoringSyncPill` morph (`Offline` → `Syncing…` → `Synced`), and two-pulse celebratory milestone haptics.
+- **Native Navigation & Optical Typography**: Registered unified `PageTransitionsTheme` (iOS swipe-back + Android 14+ predictive back), added `PopScope` + `IndexedStack` tab state preservation on Home, calibrated optical tracking/leading in `CreaseTheme`, and separated dark-mode OLED surface tiers.
+
+### Fixed
+- **Edge-to-Edge Safe-Area & Live Tab Bugs**: Added `SafeArea(top: false)` on Player Profile, Team Hub, Tournament Detail, and Search to prevent content clipping behind Android's 3-button nav bar; isolated `LiveTabView`'s `Matches` filter, fixed bottom dock clearance across all branches, and closed the Live filter pill border.
+- **Daylight Contrast & Chart Scrubbing**: Fixed `1.69:1` daylight gold contrast on `TournamentChampionCard` and `MatchCompleteSheet`, fixed Worm chart finger-jump layout shift with 1:1 continuous hairline scrubbing, removed iOS double-haptics on `LiveBroadcastToggleTile`, and fixed `'Schedule match'` empty-state routing + Custom Overs inline validation.
+
 ## 1.5.0+7 — 2026-12-21
 
 ### Added

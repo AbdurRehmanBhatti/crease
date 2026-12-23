@@ -1,0 +1,5 @@
+en-US:
+• Floating Pill Navigation & Now-Scoring Bar: redesigned floating dock, detached + Match CTA, and 1-tap Resume mini-pill
+• 1:1 Gliding Pill Tabs & Sticky Score Bar: swipe-tracked tabs across Match Center, Players, Teams & Tournaments
+• Instant Scoring & Micro-Animations: frame-0 scoring/undo, instant keypad press, striker glide & milestone haptics
+• Paused Matches & Polish: idle matches move to Paused, plus daylight contrast, chart scrub & 3-button nav fixes

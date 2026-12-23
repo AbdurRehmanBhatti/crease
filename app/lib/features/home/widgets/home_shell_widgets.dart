@@ -141,8 +141,8 @@ class HomeHeaderSliver extends StatelessWidget {
                               : _avatarFallback(c),
                         ),
                         if (isGuestAccount)
-                          Positioned(
-                            right: -2,
+                          PositionedDirectional(
+                            end: -2,
                             top: -2,
                             child: Container(
                               width: 10,
@@ -373,7 +373,7 @@ class CreaseBottomNav extends StatelessWidget {
                                             ?.copyWith(
                                               fontSize: 11,
                                               height: 1.15,
-                                              letterSpacing: -0.1,
+                                              letterSpacing: 0.1,
                                               color: clampedIndex == i
                                                   ? c.pitchGreen
                                                   : c.inkSecondary,
@@ -478,7 +478,7 @@ class CreaseDockFab extends StatelessWidget {
                 style: Theme.of(context).textTheme.labelLarge?.copyWith(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w700,
-                      letterSpacing: -0.1,
+                      letterSpacing: 0.0,
                       color: c.onPitchGreen,
                     ),
               ),
@@ -510,35 +510,43 @@ class CreaseNowScoringPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final clampedScaler = MediaQuery.textScalerOf(context).clamp(
+      minScaleFactor: 1.0,
+      maxScaleFactor: 1.25,
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-      child: Semantics(
-        button: true,
-        label: 'Resume scoring $teamName $scoreText in $oversText overs',
-        excludeSemantics: true,
-        child: CreasePressable(
-          onTap: onResume,
-          borderRadius: BorderRadius.circular(CreaseRadius.pill),
-          scale: 0.97,
-          child: Container(
-            height: 46,
-            padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 6, 0),
-            decoration: BoxDecoration(
-              color: c.heroSurface,
-              borderRadius: BorderRadius.circular(CreaseRadius.pill),
-              border: Border.all(
-                color: c.heroHairline,
-                width: 1,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.24),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
-                  spreadRadius: -3,
+      child: MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: clampedScaler),
+        child: Semantics(
+          button: true,
+          label: 'Resume scoring $teamName $scoreText in $oversText overs',
+          excludeSemantics: true,
+          child: CreasePressable(
+            onTap: onResume,
+            borderRadius: BorderRadius.circular(CreaseRadius.pill),
+            scale: 0.97,
+            child: Container(
+              height: 48,
+              padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 6, 0),
+              decoration: BoxDecoration(
+                color: c.heroSurface,
+                borderRadius: BorderRadius.circular(CreaseRadius.pill),
+                border: Border.all(
+                  color: c.heroHairline,
+                  width: 1,
                 ),
-              ],
-            ),
+                boxShadow: [
+                  BoxShadow(
+                    color: (isDark ? Colors.black : const Color(0xFF101315))
+                        .withValues(alpha: isDark ? 0.36 : 0.10),
+                    blurRadius: 16,
+                    offset: const Offset(0, 6),
+                    spreadRadius: -3,
+                  ),
+                ],
+              ),
             child: Row(
               children: [
                 CreaseLiveDot(size: 7, color: c.heroAccentGreen),
@@ -613,6 +621,7 @@ class CreaseNowScoringPill extends StatelessWidget {
               ],
             ),
           ),
+        ),
         ),
       ),
     );

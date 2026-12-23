@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../domain/match_summary.dart';
 import '../../../domain/models.dart';
 import '../../../domain/stats_engine.dart';
 import '../../../domain/tournament_engine.dart';
@@ -32,7 +33,7 @@ class TournamentChampionBanner extends StatelessWidget {
     final c = context.crease;
     return GlassSurface(
       fillColor: c.heroSurface,
-      borderColor: CreaseColors.milestoneGoldDark.withValues(alpha: 0.42),
+      borderColor: c.milestoneGold.withValues(alpha: 0.42),
       padding: const EdgeInsets.all(16),
       child: Row(
         children: [
@@ -40,12 +41,12 @@ class TournamentChampionBanner extends StatelessWidget {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: CreaseColors.milestoneGoldDark,
+              color: c.milestoneGold,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.emoji_events_rounded,
-              color: CreaseColors.onMilestoneGoldDark,
+              color: c.onMilestoneGold,
               size: 24,
             ),
           ),
@@ -57,7 +58,7 @@ class TournamentChampionBanner extends StatelessWidget {
                 Text(
                   'TOURNAMENT CHAMPION',
                   style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: CreaseColors.milestoneGoldDark,
+                        color: c.milestoneGold,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.7,
                         fontSize: 10.5,
@@ -165,12 +166,15 @@ class TournamentFixtureCard extends StatelessWidget {
     final scoreA = fixture.teamA != null ? scoreFor(fixture.teamA!) : null;
     final scoreB = fixture.teamB != null ? scoreFor(fixture.teamB!) : null;
 
-    final isHero = fixture.isLive;
+    final isStaleLive = match != null &&
+        MatchSummary.fromDerived(match).isStaleLive(match.config);
+    final isActiveLive = fixture.isLive && !isStaleLive;
+    final isHero = isActiveLive;
     final secondaryInk = isHero ? c.heroInkSecondary : c.inkSecondary;
     final accentGreen = isHero ? c.heroAccentGreen : c.pitchGreen;
 
     Widget statusPill() {
-      if (fixture.isLive) {
+      if (isActiveLive) {
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -182,6 +186,28 @@ class TournamentFixtureCard extends StatelessWidget {
                     color: accentGreen,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.7,
+                    fontSize: 11,
+                  ),
+            ),
+          ],
+        );
+      }
+      if (fixture.isLive && isStaleLive) {
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.pause_circle_outline_rounded,
+              size: 13.5,
+              color: secondaryInk,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              'PAUSED',
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: secondaryInk,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.6,
                     fontSize: 11,
                   ),
             ),

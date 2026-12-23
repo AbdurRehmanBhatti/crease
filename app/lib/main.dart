@@ -223,6 +223,8 @@ class _CreaseAppState extends State<CreaseApp> {
           debugShowCheckedModeBanner: false,
           theme: CreaseTheme.light(),
           darkTheme: CreaseTheme.dark(),
+          highContrastTheme: CreaseTheme.highContrastLight(),
+          highContrastDarkTheme: CreaseTheme.highContrastDark(),
           themeMode: themeMode,
           builder: (context, child) {
             final isDark = Theme.of(context).brightness == Brightness.dark;

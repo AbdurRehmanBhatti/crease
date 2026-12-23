@@ -31,17 +31,17 @@ class CreaseColors {
   static const Color hairlineSubtleLight = Color(0xFFECEFF2);
   static const Color pillMutedBgLight = Color(0xFFEBEEF0);
 
-  // Dark palette (crisp night-match obsidian scheme)
-  static const Color groundDark = Color(0xFF0D0F11);
-  static const Color sageWashTopDark = Color(0xFF0D0F11);
-  static const Color surfaceGlassDark = Color(0xFF15191C);
-  static const Color surfaceSheetDark = Color(0xFF15191C);
-  static const Color surfaceKeyDark = Color(0xFF1E2327);
+  // Dark palette (crisp night-match obsidian scheme with distinct OLED tiers)
+  static const Color groundDark = Color(0xFF0B0D0F);
+  static const Color sageWashTopDark = Color(0xFF0B0D0F);
+  static const Color surfaceGlassDark = Color(0xFF15191D);
+  static const Color surfaceSheetDark = Color(0xFF15191D);
+  static const Color surfaceKeyDark = Color(0xFF1E2328);
   static const Color inkPrimaryDark = Color(0xFFF4F6F8);
-  static const Color inkSecondaryDark = Color(0xFF8E98A1);
-  static const Color hairlineDark = Color(0xFF262C31);
-  static const Color hairlineSubtleDark = Color(0xFF1E2328);
-  static const Color pillMutedBgDark = Color(0xFF20252A);
+  static const Color inkSecondaryDark = Color(0xFF939DA6);
+  static const Color hairlineDark = Color(0xFF282F36);
+  static const Color hairlineSubtleDark = Color(0xFF1E242A);
+  static const Color pillMutedBgDark = Color(0xFF20262C);
 
   // Semantic accents (strictly reserved)
   static const Color pitchGreen = Color(0xFF0B7A4B);
@@ -66,15 +66,15 @@ class CreaseColors {
   // Light mode uses a crisp daylight pitch-mint tint with emerald border;
   // dark mode uses an elevated obsidian broadcast anchor.
   static const Color heroSurfaceLight = Color(0xFFF1F8F4);
-  static const Color heroSurfaceDark = Color(0xFF181E23);
+  static const Color heroSurfaceDark = Color(0xFF1D252C);
   static const Color heroSurfaceElevatedLight = Color(0xFFE3F1E9);
-  static const Color heroSurfaceElevatedDark = Color(0xFF232B32);
+  static const Color heroSurfaceElevatedDark = Color(0xFF27323B);
   static const Color heroInkPrimaryLight = Color(0xFF0D1612);
   static const Color heroInkPrimaryDark = Color(0xFFF6F8FA);
   static const Color heroInkSecondaryLight = Color(0xFF4B5E55);
-  static const Color heroInkSecondaryDark = Color(0xFFA2ACB5);
+  static const Color heroInkSecondaryDark = Color(0xFFA6B1BB);
   static const Color heroHairlineLight = Color(0xFFC5E2D3);
-  static const Color heroHairlineDark = Color(0xFF2F3840);
+  static const Color heroHairlineDark = Color(0xFF33414C);
   static const Color heroAccentGreenLight = Color(0xFF0B7A4B);
   static const Color heroAccentGreenDark = Color(0xFF20C27C);
 
@@ -316,7 +316,8 @@ extension CreaseThemeContext on BuildContext {
 }
 
 /// Shared athletic numeric style using Barlow + tabular figures for scores,
-/// keypad digits, overs, and match figures.
+/// keypad digits, overs, and match figures, with automatic size-specific
+/// optical tracking and leading when not explicitly overridden.
 TextStyle creaseNumeralStyle({
   required double fontSize,
   FontWeight fontWeight = FontWeight.w700,
@@ -324,12 +325,28 @@ TextStyle creaseNumeralStyle({
   double? letterSpacing,
   double? height,
 }) {
+  final opticalTracking = letterSpacing ??
+      (fontSize >= 36
+          ? -1.2
+          : fontSize >= 24
+              ? -0.5
+              : fontSize >= 18
+                  ? -0.25
+                  : fontSize <= 12
+                      ? 0.1
+                      : 0.0);
+  final opticalHeight = height ??
+      (fontSize >= 36
+          ? 1.0
+          : fontSize >= 22
+              ? 1.12
+              : null);
   return GoogleFonts.barlow(
     fontSize: fontSize,
     fontWeight: fontWeight,
     color: color,
-    letterSpacing: letterSpacing,
-    height: height,
+    letterSpacing: opticalTracking,
+    height: opticalHeight,
     fontFeatures: const [FontFeature.tabularFigures()],
   );
 }
@@ -359,6 +376,21 @@ class CreaseTheme {
         color: primary,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
+      displaySmall: GoogleFonts.barlow(
+        fontSize: 30,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.6,
+        height: 1.08,
+        color: primary,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+      headlineLarge: GoogleFonts.plusJakartaSans(
+        fontSize: 26,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.6,
+        height: 1.14,
+        color: primary,
+      ),
       headlineMedium: GoogleFonts.plusJakartaSans(
         fontSize: 22,
         fontWeight: FontWeight.w700,
@@ -367,9 +399,10 @@ class CreaseTheme {
         color: primary,
       ),
       headlineSmall: GoogleFonts.barlow(
-        fontSize: 24,
+        fontSize: 20,
         fontWeight: FontWeight.w700,
         letterSpacing: -0.3,
+        height: 1.16,
         color: primary,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
@@ -377,51 +410,66 @@ class CreaseTheme {
         fontSize: 19,
         fontWeight: FontWeight.w700,
         letterSpacing: -0.3,
+        height: 1.22,
         color: primary,
       ),
       titleMedium: GoogleFonts.plusJakartaSans(
         fontSize: 15.5,
         fontWeight: FontWeight.w600,
-        letterSpacing: -0.2,
+        letterSpacing: -0.15,
+        height: 1.28,
         color: primary,
       ),
       titleSmall: GoogleFonts.plusJakartaSans(
         fontSize: 13.5,
         fontWeight: FontWeight.w600,
-        letterSpacing: -0.1,
+        letterSpacing: 0.0,
+        height: 1.32,
         color: primary,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
       bodyLarge: GoogleFonts.plusJakartaSans(
         fontSize: 15,
         fontWeight: FontWeight.w500,
-        height: 1.35,
+        height: 1.42,
         color: primary,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
       bodyMedium: GoogleFonts.plusJakartaSans(
         fontSize: 13.5,
         fontWeight: FontWeight.w400,
-        height: 1.4,
+        height: 1.42,
         color: secondary,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
       bodySmall: GoogleFonts.plusJakartaSans(
         fontSize: 12,
         fontWeight: FontWeight.w400,
-        height: 1.35,
+        letterSpacing: 0.1,
+        height: 1.44,
         color: secondary,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
       labelLarge: GoogleFonts.plusJakartaSans(
         fontSize: 14,
         fontWeight: FontWeight.w600,
-        letterSpacing: -0.1,
+        letterSpacing: 0.0,
+        height: 1.25,
         color: primary,
       ),
       labelMedium: GoogleFonts.plusJakartaSans(
         fontSize: 12,
         fontWeight: FontWeight.w600,
+        letterSpacing: 0.1,
+        height: 1.3,
+        color: secondary,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+      labelSmall: GoogleFonts.plusJakartaSans(
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.15,
+        height: 1.3,
         color: secondary,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
@@ -479,6 +527,13 @@ class CreaseTheme {
       textTheme: textTheme,
       extensions: [ext],
       splashFactory: InkSparkle.splashFactory,
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+        },
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -560,6 +615,7 @@ class CreaseTheme {
       dialogTheme: DialogThemeData(
         backgroundColor: ext.surfaceSheet,
         surfaceTintColor: Colors.transparent,
+        barrierColor: Colors.black.withValues(alpha: isDark ? 0.68 : 0.38),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
           side: BorderSide(color: ext.hairline, width: 1),
@@ -581,6 +637,11 @@ class CreaseTheme {
         color: ext.hairlineSubtle,
         thickness: 1,
         space: 1,
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        modalBarrierColor: Colors.black.withValues(alpha: isDark ? 0.68 : 0.38),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
@@ -639,6 +700,61 @@ class CreaseTheme {
       brightness: Brightness.dark,
       scheme: scheme,
       ext: CreaseThemeExtension.dark,
+    );
+  }
+
+  /// High-contrast daylight theme honoring Android/iOS "High contrast" settings.
+  static ThemeData highContrastLight() {
+    final ext = CreaseThemeExtension.light.copyWith(
+      inkPrimary: const Color(0xFF000000),
+      inkSecondary: const Color(0xFF333B42),
+      hairline: const Color(0xFF7B858E),
+      hairlineSubtle: const Color(0xFF9EA7B0),
+      heroHairline: const Color(0xFF0B7A4B),
+    );
+    const scheme = ColorScheme.highContrastLight(
+      primary: CreaseColors.pitchGreen,
+      onPrimary: Colors.white,
+      secondary: CreaseColors.pitchGreen,
+      onSecondary: Colors.white,
+      error: CreaseColors.wicketRed,
+      onError: Colors.white,
+      surface: CreaseColors.groundLight,
+      onSurface: Color(0xFF000000),
+      outline: Color(0xFF7B858E),
+    );
+    return _buildTheme(
+      brightness: Brightness.light,
+      scheme: scheme,
+      ext: ext,
+    );
+  }
+
+  /// High-contrast night theme honoring Android/iOS "High contrast" settings.
+  static ThemeData highContrastDark() {
+    final ext = CreaseThemeExtension.dark.copyWith(
+      ground: const Color(0xFF000000),
+      inkPrimary: const Color(0xFFFFFFFF),
+      inkSecondary: const Color(0xFFC8D1D9),
+      hairline: const Color(0xFF6B7682),
+      hairlineSubtle: const Color(0xFF4B5560),
+      heroHairline: const Color(0xFF20C27C),
+    );
+    const scheme = ColorScheme.highContrastDark(
+      primary: CreaseColors.pitchGreenDark,
+      onPrimary: CreaseColors.onPitchGreenDark,
+      secondary: CreaseColors.pitchGreenDark,
+      onSecondary: CreaseColors.onPitchGreenDark,
+      error: CreaseColors.wicketRedDark,
+      onError: CreaseColors.onWicketRedDark,
+      surface: Color(0xFF000000),
+      onSurface: Color(0xFFFFFFFF),
+      outline: Color(0xFF6B7682),
+    );
+    return _buildTheme(
+      brightness: Brightness.dark,
+      scheme: scheme,
+      ext: ext,
     );
   }
 }

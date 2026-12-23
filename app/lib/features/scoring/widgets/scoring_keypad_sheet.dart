@@ -111,10 +111,10 @@ class MatchCompleteSheet extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.emoji_events_rounded,
                             size: 12,
-                            color: CreaseColors.milestoneGoldDark,
+                            color: c.milestoneGold,
                           ),
                           const SizedBox(width: 4),
                           Text(
@@ -842,7 +842,7 @@ class GlassScoringSheet extends StatelessWidget {
   }
 }
 
-class KeypadButton extends StatelessWidget {
+class KeypadButton extends StatefulWidget {
   const KeypadButton({
     super.key,
     required this.label,
@@ -855,43 +855,95 @@ class KeypadButton extends StatelessWidget {
   final bool isAccent;
 
   @override
+  State<KeypadButton> createState() => _KeypadButtonState();
+}
+
+class _KeypadButtonState extends State<KeypadButton> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
     final c = context.crease;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bg = isAccent
+    final disableAnim = MediaQuery.disableAnimationsOf(context);
+    final bg = widget.isAccent
         ? c.pitchGreen
         : (isDark ? const Color(0xFF1D2227) : Colors.white);
-    final fg = isAccent ? c.onPitchGreen : c.inkPrimary;
+    final fg = widget.isAccent ? c.onPitchGreen : c.inkPrimary;
 
-    return CreasePressable(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(CreaseRadius.control),
-      scale: 0.94,
-      child: Container(
-        height: 60,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(CreaseRadius.control),
-          border: Border.all(
-            color: isAccent ? c.pitchGreen : c.hairline,
-            width: 1,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: (isDark ? Colors.black : const Color(0xFF101315))
-                  .withValues(alpha: isDark ? 0.28 : (isAccent ? 0.10 : 0.055)),
-              blurRadius: 4,
-              offset: const Offset(0, 2),
+    return Semantics(
+      button: true,
+      label: widget.label == '0' ? 'Dot ball, 0 runs' : '${widget.label} runs',
+      excludeSemantics: true,
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (_) {
+          if (!_pressed) setState(() => _pressed = true);
+        },
+        onPointerUp: (_) {
+          if (_pressed) setState(() => _pressed = false);
+        },
+        onPointerCancel: (_) {
+          if (_pressed) setState(() => _pressed = false);
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedScale(
+            scale: (!disableAnim && _pressed) ? 0.93 : 1.0,
+            duration: disableAnim
+                ? Duration.zero
+                : Duration(milliseconds: _pressed ? 60 : 160),
+            curve: Curves.easeOutCubic,
+            child: AnimatedContainer(
+              duration: disableAnim
+                  ? Duration.zero
+                  : Duration(milliseconds: _pressed ? 60 : 150),
+              curve: Curves.easeOutCubic,
+              height: 60,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: _pressed && !widget.isAccent
+                    ? (isDark
+                        ? const Color(0xFF262D34)
+                        : const Color(0xFFF0F3F5))
+                    : bg,
+                borderRadius: BorderRadius.circular(CreaseRadius.control),
+                border: Border.all(
+                  color: widget.isAccent ? c.pitchGreen : c.hairline,
+                  width: 1,
+                ),
+                boxShadow: _pressed
+                    ? const []
+                    : [
+                        BoxShadow(
+                          color: (isDark
+                                  ? Colors.black
+                                  : const Color(0xFF101315))
+                              .withValues(
+                            alpha:
+                                isDark ? 0.28 : (widget.isAccent ? 0.10 : 0.055),
+                          ),
+                          blurRadius: 4,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    widget.label,
+                    style: creaseNumeralStyle(
+                      fontSize: 28,
+                      fontWeight: FontWeight.w700,
+                      color: fg,
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ],
-        ),
-        child: Text(
-          label,
-          style: creaseNumeralStyle(
-            fontSize: 28,
-            fontWeight: FontWeight.w700,
-            color: fg,
           ),
         ),
       ),
@@ -899,7 +951,7 @@ class KeypadButton extends StatelessWidget {
   }
 }
 
-class _ExtraSegment extends StatelessWidget {
+class _ExtraSegment extends StatefulWidget {
   const _ExtraSegment({
     required this.label,
     required this.onTap,
@@ -911,22 +963,63 @@ class _ExtraSegment extends StatelessWidget {
   final VoidCallback? onLongPress;
 
   @override
+  State<_ExtraSegment> createState() => _ExtraSegmentState();
+}
+
+class _ExtraSegmentState extends State<_ExtraSegment> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
+    final c = context.crease;
+    final disableAnim = MediaQuery.disableAnimationsOf(context);
     return Expanded(
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: Container(
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
+      child: Semantics(
+        button: true,
+        label: widget.label,
+        excludeSemantics: true,
+        child: Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (_) {
+            if (!_pressed) setState(() => _pressed = true);
+          },
+          onPointerUp: (_) {
+            if (_pressed) setState(() => _pressed = false);
+          },
+          onPointerCancel: (_) {
+            if (_pressed) setState(() => _pressed = false);
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            onLongPress: widget.onLongPress,
+            child: AnimatedContainer(
+              duration: disableAnim
+                  ? Duration.zero
+                  : Duration(milliseconds: _pressed ? 60 : 140),
+              curve: Curves.easeOutCubic,
+              color: _pressed
+                  ? c.inkPrimary.withValues(alpha: 0.06)
+                  : Colors.transparent,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: AnimatedScale(
+                scale: (!disableAnim && _pressed) ? 0.95 : 1.0,
+                duration: disableAnim
+                    ? Duration.zero
+                    : Duration(milliseconds: _pressed ? 60 : 140),
+                curve: Curves.easeOutCubic,
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
                 ),
+              ),
+            ),
           ),
         ),
       ),

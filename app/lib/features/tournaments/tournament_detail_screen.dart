@@ -1144,7 +1144,9 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                           const SizedBox.shrink();
                     },
                   ),
-            body: Column(
+            body: SafeArea(
+              top: false,
+              child: Column(
               children: [
                 if (!_readOnly)
                   _TournamentVisibilityBar(
@@ -1214,6 +1216,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                   ),
                 ),
               ],
+            ),
             ),
           );
         },

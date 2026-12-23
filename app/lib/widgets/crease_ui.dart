@@ -509,7 +509,7 @@ class CreaseSegmentedControl<T> extends StatelessWidget {
                     ? Duration.zero
                     : const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
-                alignment: Alignment(alignX, 0),
+                alignment: AlignmentDirectional(alignX, 0),
                 child: FractionallySizedBox(
                   widthFactor: 1 / count,
                   heightFactor: 1,
@@ -534,7 +534,12 @@ class CreaseSegmentedControl<T> extends StatelessWidget {
             children: [
               for (final item in items)
                 Expanded(
-                  child: GestureDetector(
+                  child: Semantics(
+                    button: true,
+                    selected: selected == item.value,
+                    excludeSemantics: true,
+                    label: item.label,
+                    child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () {
                       if (item.value != selected) {
@@ -544,7 +549,7 @@ class CreaseSegmentedControl<T> extends StatelessWidget {
                     },
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
-                        vertical: 9,
+                        vertical: 11,
                         horizontal: 6,
                       ),
                       child: Row(
@@ -589,6 +594,7 @@ class CreaseSegmentedControl<T> extends StatelessWidget {
                       ),
                     ),
                   ),
+                  ),
                 ),
             ],
           ),
@@ -628,100 +634,111 @@ class CreaseSegmentedPill<T> extends StatelessWidget {
         ? c.pitchGreen.withValues(alpha: 0.20)
         : c.pitchGreenSoft;
 
-    return Container(
-      height: compact ? 38 : 42,
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: isDark ? c.heroSurface : c.surfaceGlass,
-        borderRadius: BorderRadius.circular(CreaseRadius.pill),
-        border: Border.all(color: c.hairline, width: 1),
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: Stack(
-          children: [
-            if (count > 0)
-              Positioned.fill(
-                child: AnimatedAlign(
-                  duration: disableAnim
-                      ? Duration.zero
-                      : const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  alignment: AlignmentDirectional(alignX, 0),
-                  child: FractionallySizedBox(
-                    widthFactor: 1 / count,
-                    heightFactor: 1,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: activeBg,
-                        borderRadius: BorderRadius.circular(CreaseRadius.pill),
+    final clampedScaler = MediaQuery.textScalerOf(context).clamp(
+      minScaleFactor: 1.0,
+      maxScaleFactor: 1.28,
+    );
+
+    return MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: clampedScaler),
+      child: Container(
+        height: compact ? 42 : 44,
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: isDark ? c.heroSurface : c.surfaceGlass,
+          borderRadius: BorderRadius.circular(CreaseRadius.pill),
+          border: Border.all(color: c.hairline, width: 1),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Stack(
+            children: [
+              if (count > 0)
+                Positioned.fill(
+                  child: AnimatedAlign(
+                    duration: disableAnim
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    alignment: AlignmentDirectional(alignX, 0),
+                    child: FractionallySizedBox(
+                      widthFactor: 1 / count,
+                      heightFactor: 1,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: activeBg,
+                          borderRadius:
+                              BorderRadius.circular(CreaseRadius.pill),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            Row(
-              children: [
-                for (final item in items)
-                  Expanded(
-                    child: Semantics(
-                      button: true,
-                      selected: selected == item.value,
-                      excludeSemantics: true,
-                      label: item.label,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(CreaseRadius.pill),
-                        onTap: () {
-                          if (item.value != selected) {
-                            HapticFeedback.selectionClick();
-                            onChanged(item.value);
-                          }
-                        },
-                        child: Center(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: AnimatedDefaultTextStyle(
-                              duration: disableAnim
-                                  ? Duration.zero
-                                  : const Duration(milliseconds: 160),
-                              style: Theme.of(context)
-                                      .textTheme
-                                      .labelMedium
-                                      ?.copyWith(
-                                        fontSize: compact ? 11.5 : 12,
-                                        letterSpacing: -0.1,
-                                        color: selected == item.value
-                                            ? c.pitchGreen
-                                            : c.inkSecondary,
-                                        fontWeight: selected == item.value
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
-                                      ) ??
-                                  const TextStyle(fontSize: 12),
-                              child: Text(
-                                item.label,
-                                maxLines: 1,
-                                softWrap: false,
-                                overflow: TextOverflow.ellipsis,
+              Row(
+                children: [
+                  for (final item in items)
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        selected: selected == item.value,
+                        excludeSemantics: true,
+                        label: item.label,
+                        child: InkWell(
+                          borderRadius:
+                              BorderRadius.circular(CreaseRadius.pill),
+                          onTap: () {
+                            if (item.value != selected) {
+                              HapticFeedback.selectionClick();
+                              onChanged(item.value);
+                            }
+                          },
+                          child: Center(
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 4),
+                              child: AnimatedDefaultTextStyle(
+                                duration: disableAnim
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 160),
+                                style: Theme.of(context)
+                                        .textTheme
+                                        .labelMedium
+                                        ?.copyWith(
+                                          fontSize: compact ? 11.5 : 12,
+                                          letterSpacing: 0.1,
+                                          color: selected == item.value
+                                              ? c.pitchGreen
+                                              : c.inkSecondary,
+                                          fontWeight: selected == item.value
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                        ) ??
+                                    const TextStyle(fontSize: 12),
+                                child: Text(
+                                  item.label,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// `PreferredSizeWidget` wrapper around [CreaseSegmentedPill] that binds
-/// directly to the nearest [DefaultTabController] (or explicit [controller])
-/// so any `AppBar.bottom` gets the gliding pill tab bar with zero boilerplate.
+/// `PreferredSizeWidget` pill tab bar that tracks [TabController.animation]
+/// 1:1 during horizontal `TabBarView` swipes (Apple Fluid Interfaces) and
+/// respects `MediaQuery.disableAnimationsOf`.
 class CreaseTabBarPill extends StatelessWidget implements PreferredSizeWidget {
   const CreaseTabBarPill({
     super.key,
@@ -733,33 +750,135 @@ class CreaseTabBarPill extends StatelessWidget implements PreferredSizeWidget {
   final TabController? controller;
 
   @override
-  Size get preferredSize => const Size.fromHeight(56);
+  Size get preferredSize => const Size.fromHeight(58);
 
   @override
   Widget build(BuildContext context) {
     final tabController = controller ?? DefaultTabController.maybeOf(context);
-    if (tabController == null) {
+    if (tabController == null || labels.isEmpty) {
       return const SizedBox.shrink();
     }
+    final c = context.crease;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final disableAnim = MediaQuery.disableAnimationsOf(context);
+    final clampedScaler = MediaQuery.textScalerOf(context).clamp(
+      minScaleFactor: 1.0,
+      maxScaleFactor: 1.28,
+    );
+    final activeBg = isDark
+        ? c.pitchGreen.withValues(alpha: 0.20)
+        : c.pitchGreenSoft;
+    final count = labels.length;
+    final listenable = tabController.animation ?? tabController;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-      child: ListenableBuilder(
-        listenable: tabController,
-        builder: (context, _) {
-          final current = tabController.index.clamp(0, labels.length - 1);
-          return CreaseSegmentedPill<int>(
-            selected: current,
-            onChanged: (idx) {
-              if (idx != tabController.index) {
-                tabController.animateTo(idx);
-              }
+      child: MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: clampedScaler),
+        child: Container(
+          height: 44,
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(
+          color: isDark ? c.heroSurface : c.surfaceGlass,
+          borderRadius: BorderRadius.circular(CreaseRadius.pill),
+          border: Border.all(color: c.hairline, width: 1),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: AnimatedBuilder(
+            animation: listenable,
+            builder: (context, _) {
+              final rawPos = (tabController.animation?.value ??
+                      tabController.index.toDouble())
+                  .clamp(0.0, (count - 1).toDouble());
+              final alignX = count <= 1
+                  ? 0.0
+                  : -1.0 + (2.0 * rawPos / (count - 1));
+              final selectedIdx = rawPos.round();
+
+              return Stack(
+                children: [
+                  Positioned.fill(
+                    child: Align(
+                      alignment: AlignmentDirectional(alignX, 0),
+                      child: FractionallySizedBox(
+                        widthFactor: 1 / count,
+                        heightFactor: 1,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: activeBg,
+                            borderRadius: BorderRadius.circular(
+                              CreaseRadius.pill,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      for (var i = 0; i < count; i++)
+                        Expanded(
+                          child: Semantics(
+                            button: true,
+                            selected: selectedIdx == i,
+                            excludeSemantics: true,
+                            label: labels[i],
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(
+                                CreaseRadius.pill,
+                              ),
+                              onTap: () {
+                                if (i != tabController.index) {
+                                  HapticFeedback.selectionClick();
+                                  tabController.animateTo(
+                                    i,
+                                    duration: disableAnim
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 240),
+                                    curve: Curves.easeOutCubic,
+                                  );
+                                }
+                              },
+                              child: Center(
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 4),
+                                  child: Text(
+                                    labels[i],
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelMedium
+                                        ?.copyWith(
+                                          fontSize: 12,
+                                          letterSpacing: 0.1,
+                                          color: Color.lerp(
+                                            c.inkSecondary,
+                                            c.pitchGreen,
+                                            (1.0 - (rawPos - i).abs())
+                                                .clamp(0.0, 1.0),
+                                          ),
+                                          fontWeight: selectedIdx == i
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                        ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              );
             },
-            items: [
-              for (var i = 0; i < labels.length; i++)
-                (value: i, label: labels[i]),
-            ],
-          );
-        },
+          ),
+        ),
+      ),
       ),
     );
   }
@@ -836,7 +955,7 @@ class CreaseSheetHeader extends StatelessWidget {
             width: 36,
             height: 4,
             decoration: BoxDecoration(
-              color: c.hairline,
+              color: c.inkSecondary.withValues(alpha: 0.35),
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -1380,35 +1499,10 @@ Future<void> showCreaseMvpFormulaSheet(BuildContext context) {
   );
 }
 
-/// Crisp, GPU-light horizontal slide + fade route transition replacing stock
-/// Android jumps on primary drill-downs. Respects Remove Animations.
-class CreasePageRoute<T> extends PageRouteBuilder<T> {
-  CreasePageRoute({required WidgetBuilder builder})
-      : super(
-          transitionDuration: const Duration(milliseconds: 240),
-          reverseTransitionDuration: const Duration(milliseconds: 200),
-          pageBuilder: (context, animation, secondaryAnimation) =>
-              builder(context),
-          transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            if (MediaQuery.disableAnimationsOf(context)) return child;
-            final curved = CurvedAnimation(
-              parent: animation,
-              curve: Curves.easeOutCubic,
-              reverseCurve: Curves.easeInCubic,
-            );
-            final slide = Tween<Offset>(
-              begin: const Offset(0.07, 0),
-              end: Offset.zero,
-            ).animate(curved);
-            return FadeTransition(
-              opacity: curved,
-              child: SlideTransition(
-                position: slide,
-                child: child,
-              ),
-            );
-          },
-        );
+/// Unified platform-native route inheriting [ThemeData.pageTransitionsTheme]
+/// (iOS interactive swipe-back with parallax, Android 14+ predictive back).
+class CreasePageRoute<T> extends MaterialPageRoute<T> {
+  CreasePageRoute({required super.builder});
 }
 
 /// Smooth numeric count-up text widget for hero points, percentages, and

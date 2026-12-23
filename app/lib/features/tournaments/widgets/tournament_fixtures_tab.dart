@@ -599,7 +599,9 @@ class _TournamentFixturesTabState extends State<TournamentFixturesTab> {
                         setState(() => _statusFilter = filter);
                         Scrollable.ensureVisible(
                           chipCtx,
-                          duration: const Duration(milliseconds: 240),
+                          duration: MediaQuery.disableAnimationsOf(chipCtx)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 240),
                           curve: Curves.easeOutCubic,
                           alignment: 0.5,
                         );
@@ -634,7 +636,9 @@ class _TournamentFixturesTabState extends State<TournamentFixturesTab> {
                     onPressed: () {
                       Scrollable.ensureVisible(
                         chipCtx,
-                        duration: const Duration(milliseconds: 240),
+                        duration: MediaQuery.disableAnimationsOf(chipCtx)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 240),
                         curve: Curves.easeOutCubic,
                         alignment: 0.5,
                       );

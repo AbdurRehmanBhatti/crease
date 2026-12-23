@@ -157,24 +157,27 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
             labels: ['Overview', 'Stats', 'Matches'],
           ),
         ),
-        body: _loading
-            ? const Padding(
-                padding: EdgeInsets.all(20),
-                child: Column(
+        body: SafeArea(
+          top: false,
+          child: _loading
+              ? const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: Column(
+                    children: [
+                      CreaseSkeletonBox(height: 112),
+                      SizedBox(height: 12),
+                      CreaseSkeletonBox(height: 170),
+                    ],
+                  ),
+                )
+              : TabBarView(
                   children: [
-                    CreaseSkeletonBox(height: 112),
-                    SizedBox(height: 12),
-                    CreaseSkeletonBox(height: 170),
+                    _buildOverviewTab(context, _profile!),
+                    _buildStatsTab(context, _profile!),
+                    _buildMatchesTab(context, _profile!),
                   ],
                 ),
-              )
-            : TabBarView(
-                children: [
-                  _buildOverviewTab(context, _profile!),
-                  _buildStatsTab(context, _profile!),
-                  _buildMatchesTab(context, _profile!),
-                ],
-              ),
+        ),
       ),
     );
   }

@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../data/local_event_store.dart';
+import '../../domain/match_summary.dart';
 import '../../domain/models.dart';
 import '../../theme/crease_theme.dart';
 import '../../widgets/crease_ui.dart';
@@ -45,7 +46,21 @@ class _ScoringScreenState extends State<ScoringScreen> {
   bool _reclaiming = false;
   bool _recordingBall = false;
   bool _bowlerSheetOpen = false;
+  bool _scoreRollReverse = false;
+  Future<void> _persistChain = Future<void>.value();
   RealtimeChannel? _handoverChannel;
+
+  /// Serializes all SQLite ball mutations (append / undo / redo) in exact
+  /// tap order so rapid optimistic updates never drop taps or race in SQLite.
+  Future<void> _enqueuePersist(Future<void> Function() task) {
+    final next = _persistChain.then((_) => task()).catchError((Object _) {
+      if (mounted) {
+        unawaited(_load());
+      }
+    });
+    _persistChain = next;
+    return next;
+  }
 
   final ValueNotifier<({bool syncing, bool offline})> _syncUi =
       ValueNotifier((syncing: false, offline: false));
@@ -337,14 +352,6 @@ class _ScoringScreenState extends State<ScoringScreen> {
         _lastUndoneBall.value = null;
       }
 
-      if (isWicket) {
-        HapticFeedback.heavyImpact();
-      } else if (runsOffBat == 4 || runsOffBat == 6) {
-        HapticFeedback.mediumImpact();
-      } else {
-        HapticFeedback.lightImpact();
-      }
-
       final event = BallEvent(
         id: _uuid.v4(),
         matchId: state.config.id,
@@ -377,18 +384,12 @@ class _ScoringScreenState extends State<ScoringScreen> {
       final prevPartnership = _currentPartnershipRuns(_events, inn.inningsNumber);
 
       final updatedEvents = List<BallEvent>.of(_events)..add(event);
+      final forcedInningsSnapshot = _forcedInnings;
       final nextDerived = LocalEventStore.instance.deriveMatch(
         state.config,
         updatedEvents,
-        forcedInnings: _forcedInnings,
+        forcedInnings: forcedInningsSnapshot,
       );
-      await LocalEventStore.instance.appendBallEvent(
-        event,
-        config: state.config,
-        allEvents: updatedEvents,
-        derived: _forcedInnings == null ? nextDerived : null,
-      );
-      if (!mounted) return;
 
       // Seed memoized cache before setState so build() reuses nextDerived
       // without re-running CricketEngine.derive().
@@ -396,20 +397,40 @@ class _ScoringScreenState extends State<ScoringScreen> {
       _cachedConfig = _config;
       _cachedEvents = updatedEvents;
       _cachedDirectory = LocalEventStore.instance.directory;
-      _cachedForcedInnings = _forcedInnings;
+      _cachedForcedInnings = forcedInningsSnapshot;
       _cachedManualStriker = null;
       _cachedManualNonStriker = null;
       _cachedManualBowler = null;
 
+      // Frame-0 optimistic UI update + same-frame semantic haptic harmony
+      if (isWicket) {
+        HapticFeedback.heavyImpact();
+      } else if (runsOffBat == 4 || runsOffBat == 6) {
+        HapticFeedback.mediumImpact();
+      } else {
+        HapticFeedback.lightImpact();
+      }
+
       setState(() {
+        _scoreRollReverse = false;
         _events = updatedEvents;
         _manualStriker = null;
         _manualNonStriker = null;
         _manualBowler = null;
       });
 
-      // Fire-and-forget idempotent Supabase sync
-      _syncInBackground();
+      // Persist asynchronously in strict FIFO order, then trigger cloud sync
+      unawaited(
+        _enqueuePersist(() async {
+          await LocalEventStore.instance.appendBallEvent(
+            event,
+            config: state.config,
+            allEvents: updatedEvents,
+            derived: forcedInningsSnapshot == null ? nextDerived : null,
+          );
+          if (mounted) _syncInBackground();
+        }),
+      );
 
       // Check if an over just completed and innings is still live
       _triggerBroadcastCue(
@@ -552,6 +573,12 @@ class _ScoringScreenState extends State<ScoringScreen> {
     }
 
     if (label == null || !mounted) return;
+    if (tone == _BroadcastCueTone.milestone) {
+      HapticFeedback.mediumImpact();
+      Future<void>.delayed(const Duration(milliseconds: 85), () {
+        if (mounted) HapticFeedback.heavyImpact();
+      });
+    }
     _eventCueTimer?.cancel();
     final seq = ++_eventCueSeq;
     _eventCue.value = (label: label, detail: detail, tone: tone, seq: seq);
@@ -564,31 +591,49 @@ class _ScoringScreenState extends State<ScoringScreen> {
   Future<void> _undoLastBall() async {
     final state = _matchState;
     if (state == null) return;
-    HapticFeedback.selectionClick();
+    final activeInnings = state.activeInnings.inningsNumber;
+    int targetIdx = -1;
+    for (var i = _events.length - 1; i >= 0; i--) {
+      final e = _events[i];
+      if (!e.voided && e.inningsNumber == activeInnings) {
+        targetIdx = i;
+        break;
+      }
+    }
+    if (targetIdx < 0) {
+      _showSnack('No balls to undo in this innings.');
+      return;
+    }
+
+    final undone = _events[targetIdx];
+    final updatedEvents = List<BallEvent>.of(_events);
+    updatedEvents[targetIdx] = undone.copyWith(voided: true, synced: false);
+
     _eventCueTimer?.cancel();
     if (_eventCue.value != null) {
       _eventCue.value = null;
     }
-    final undone = await LocalEventStore.instance.undoLastBall(
-      state.config.id,
-      state.activeInnings.inningsNumber,
-    );
-    if (undone == null) {
-      _showSnack('No balls to undo in this innings.');
-      return;
-    }
-    final updated = await LocalEventStore.instance.getBallEvents(widget.matchId);
-    if (!mounted) return;
     _undoRedoTimer?.cancel();
     final undoSeq = ++_undoRedoSeq;
+
+    // Frame-0 optimistic undo + same-frame haptic
+    HapticFeedback.selectionClick();
     setState(() {
-      _events = updated;
+      _scoreRollReverse = true;
+      _events = updatedEvents;
       _manualStriker = null;
       _manualNonStriker = null;
       _manualBowler = null;
     });
     _lastUndoneBall.value = (ball: undone, seq: undoSeq);
-    _syncInBackground();
+
+    unawaited(
+      _enqueuePersist(() async {
+        await LocalEventStore.instance.voidBallById(undone.id);
+        if (mounted) _syncInBackground();
+      }),
+    );
+
     _undoRedoTimer = Timer(const Duration(milliseconds: 3500), () {
       if (!mounted || _lastUndoneBall.value?.seq != undoSeq) return;
       _lastUndoneBall.value = null;
@@ -598,16 +643,31 @@ class _ScoringScreenState extends State<ScoringScreen> {
   Future<void> _redoLastUndoneBall() async {
     final undone = _lastUndoneBall.value?.ball;
     if (undone == null) return;
-    HapticFeedback.selectionClick();
+    final restored = undone.copyWith(voided: false, synced: false);
+    final updatedEvents = List<BallEvent>.of(_events);
+    final idx = updatedEvents.indexWhere((e) => e.id == undone.id);
+    if (idx >= 0) {
+      updatedEvents[idx] = restored;
+    } else {
+      updatedEvents.add(restored);
+    }
+
     _undoRedoTimer?.cancel();
     _lastUndoneBall.value = null;
-    await LocalEventStore.instance.updateBallEvent(
-      undone.copyWith(voided: false),
+
+    // Frame-0 optimistic redo + same-frame haptic
+    HapticFeedback.selectionClick();
+    setState(() {
+      _scoreRollReverse = false;
+      _events = updatedEvents;
+    });
+
+    unawaited(
+      _enqueuePersist(() async {
+        await LocalEventStore.instance.updateBallEvent(restored);
+        if (mounted) _syncInBackground();
+      }),
     );
-    final restored = await LocalEventStore.instance.getBallEvents(widget.matchId);
-    if (!mounted) return;
-    setState(() => _events = restored);
-    _syncInBackground();
   }
 
   void _swapStrike() {
@@ -1436,11 +1496,16 @@ class _ScoringScreenState extends State<ScoringScreen> {
             TopMatchBar(
               title: state.config.title,
               formatLabel: state.config.formatLabel,
-              isLive: state.status == MatchStatus.live,
+              isLive: state.status == MatchStatus.live &&
+                  !MatchSummary.fromDerived(state).isStaleLive(state.config),
+              isPaused:
+                  MatchSummary.fromDerived(state).isStaleLive(state.config),
               isPublicLive: state.config.isPublicLive,
               onBack: () => Navigator.of(context).maybePop(),
               onOptions: () => _openMatchOptionsSheet(state),
               onScorecard: () async {
+                await _persistChain;
+                if (!context.mounted) return;
                 await Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => ScorecardScreen(matchId: widget.matchId),
@@ -1594,10 +1659,16 @@ class _ScoringScreenState extends State<ScoringScreen> {
                                         ],
                                       ),
                                       const SizedBox(height: 4),
-                                      FittedBox(
-                                        fit: BoxFit.scaleDown,
-                                        alignment: Alignment.centerLeft,
-                                        child: ClipRect(
+                                      Semantics(
+                                        liveRegion: true,
+                                        excludeSemantics: true,
+                                        label:
+                                            '${inn.battingTeam} ${inn.totalRuns} for ${inn.wickets} in ${inn.oversText} overs',
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          alignment:
+                                              AlignmentDirectional.centerStart,
+                                          child: ClipRect(
                                           child: AnimatedSwitcher(
                                             duration: MediaQuery
                                                     .disableAnimationsOf(context)
@@ -1615,24 +1686,25 @@ class _ScoringScreenState extends State<ScoringScreen> {
                                               )) {
                                                 return child;
                                               }
+                                              final currentKey = ValueKey(
+                                                '${inn.totalRuns}/${inn.wickets}',
+                                              );
+                                              final isIncoming =
+                                                  child.key == currentKey;
+                                              final dir = _scoreRollReverse
+                                                  ? -1.0
+                                                  : 1.0;
                                               final slide = Tween<Offset>(
-                                                begin: const Offset(0, 0.22),
+                                                begin: isIncoming
+                                                    ? Offset(0, 0.24 * dir)
+                                                    : Offset(0, -0.24 * dir),
                                                 end: Offset.zero,
-                                              ).animate(animation);
-                                              final scale = Tween<double>(
-                                                begin: 0.94,
-                                                end: 1.0,
                                               ).animate(animation);
                                               return FadeTransition(
                                                 opacity: animation,
                                                 child: SlideTransition(
                                                   position: slide,
-                                                  child: ScaleTransition(
-                                                    scale: scale,
-                                                    alignment:
-                                                        Alignment.centerLeft,
-                                                    child: child,
-                                                  ),
+                                                  child: child,
                                                 ),
                                               );
                                             },
@@ -1647,59 +1719,81 @@ class _ScoringScreenState extends State<ScoringScreen> {
                                                 '${inn.totalRuns}/${inn.wickets}',
                                               ),
                                               valueListenable: _eventCue,
-                                              builder: (_, cue, _) =>
-                                                  Text.rich(
-                                                TextSpan(
-                                                  children: [
+                                              builder: (_, cue, _) {
+                                                final targetRunsColor =
+                                                    switch (cue?.tone) {
+                                                  _BroadcastCueTone.boundary =>
+                                                    c.pitchGreen,
+                                                  _BroadcastCueTone.wicket =>
+                                                    c.wicketRed,
+                                                  _BroadcastCueTone.milestone =>
+                                                    c.milestoneGold,
+                                                  null => c.inkPrimary,
+                                                };
+                                                return TweenAnimationBuilder<
+                                                    Color?>(
+                                                  tween: ColorTween(
+                                                    end: targetRunsColor,
+                                                  ),
+                                                  duration: MediaQuery
+                                                          .disableAnimationsOf(
+                                                    context,
+                                                  )
+                                                      ? Duration.zero
+                                                      : const Duration(
+                                                          milliseconds: 220,
+                                                        ),
+                                                  curve: Curves.easeOutCubic,
+                                                  builder: (_, animColor, _) =>
+                                                      Text.rich(
                                                     TextSpan(
-                                                      text: '${inn.totalRuns}',
-                                                      style: creaseNumeralStyle(
-                                                        fontSize: (inn
-                                                                    .isFreeHit &&
-                                                                recentWicket !=
-                                                                    null)
-                                                            ? 52
-                                                            : 60,
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                        letterSpacing: -1.6,
-                                                        height: 0.98,
-                                                        color:
-                                                            switch (cue?.tone) {
-                                                          _BroadcastCueTone
-                                                                .boundary =>
-                                                            c.pitchGreen,
-                                                          _BroadcastCueTone
-                                                                .wicket =>
-                                                            c.wicketRed,
-                                                          _BroadcastCueTone
-                                                                .milestone =>
-                                                            c.milestoneGold,
-                                                          null => c.inkPrimary,
-                                                        },
-                                                      ),
+                                                      children: [
+                                                        TextSpan(
+                                                          text:
+                                                              '${inn.totalRuns}',
+                                                          style:
+                                                              creaseNumeralStyle(
+                                                            fontSize: (inn
+                                                                        .isFreeHit &&
+                                                                    recentWicket !=
+                                                                        null)
+                                                                ? 52
+                                                                : 60,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                            letterSpacing: -1.6,
+                                                            height: 0.98,
+                                                            color: animColor ??
+                                                                targetRunsColor,
+                                                          ),
+                                                        ),
+                                                        TextSpan(
+                                                          text:
+                                                              '/${inn.wickets}',
+                                                          style:
+                                                              creaseNumeralStyle(
+                                                            fontSize: (inn
+                                                                        .isFreeHit &&
+                                                                    recentWicket !=
+                                                                        null)
+                                                                ? 40
+                                                                : 46,
+                                                            fontWeight:
+                                                                FontWeight.w500,
+                                                            letterSpacing: -0.8,
+                                                            height: 0.98,
+                                                            color:
+                                                                c.inkSecondary,
+                                                          ),
+                                                        ),
+                                                      ],
                                                     ),
-                                                    TextSpan(
-                                                      text: '/${inn.wickets}',
-                                                      style: creaseNumeralStyle(
-                                                        fontSize: (inn
-                                                                    .isFreeHit &&
-                                                                recentWicket !=
-                                                                    null)
-                                                            ? 40
-                                                            : 46,
-                                                        fontWeight:
-                                                            FontWeight.w500,
-                                                        letterSpacing: -0.8,
-                                                        height: 0.98,
-                                                        color: c.inkSecondary,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
+                                                  ),
+                                                );
+                                              },
                                             ),
                                           ),
+                                        ),
                                         ),
                                       ),
                                       const SizedBox(height: 4),
@@ -1801,30 +1895,64 @@ class _ScoringScreenState extends State<ScoringScreen> {
                           int seq,
                         })?>(
                       valueListenable: _eventCue,
-                      builder: (_, cue, _) {
-                        if (cue != null) {
-                          return IgnorePointer(
-                            child: Center(
-                              child: _BroadcastEventPill(
-                                key: ValueKey(cue.seq),
-                                label: cue.label,
-                                detail: cue.detail,
-                                tone: cue.tone,
-                              ),
-                            ),
-                          );
-                        }
+                      builder: (ctx, cue, _) {
                         return ValueListenableBuilder<
                             ({BallEvent ball, int seq})?>(
                           valueListenable: _lastUndoneBall,
-                          builder: (_, undone, _) {
-                            if (undone == null) return const SizedBox.shrink();
-                            return Center(
-                              child: _UndoRedoPill(
+                          builder: (ctx, undone, _) {
+                            final disableAnim =
+                                MediaQuery.disableAnimationsOf(ctx);
+                            final Widget overlayChild;
+                            if (cue != null) {
+                              overlayChild = IgnorePointer(
+                                key: ValueKey('cue-${cue.seq}'),
+                                child: Center(
+                                  child: _BroadcastEventPill(
+                                    label: cue.label,
+                                    detail: cue.detail,
+                                    tone: cue.tone,
+                                  ),
+                                ),
+                              );
+                            } else if (undone != null) {
+                              overlayChild = Center(
                                 key: ValueKey('undo-${undone.seq}'),
-                                shortMark: undone.ball.shortMark,
-                                onRedo: _redoLastUndoneBall,
-                              ),
+                                child: _UndoRedoPill(
+                                  shortMark: undone.ball.shortMark,
+                                  onRedo: _redoLastUndoneBall,
+                                ),
+                              );
+                            } else {
+                              overlayChild = const SizedBox.shrink(
+                                key: ValueKey('overlay-empty'),
+                              );
+                            }
+                            return AnimatedSwitcher(
+                              duration: disableAnim
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 190),
+                              switchInCurve: Curves.easeOutCubic,
+                              switchOutCurve: Curves.easeInCubic,
+                              transitionBuilder: (child, anim) {
+                                if (disableAnim) return child;
+                                return FadeTransition(
+                                  opacity: anim,
+                                  child: SlideTransition(
+                                    position: Tween<Offset>(
+                                      begin: const Offset(0, -0.25),
+                                      end: Offset.zero,
+                                    ).animate(anim),
+                                    child: ScaleTransition(
+                                      scale: Tween<double>(
+                                        begin: 0.94,
+                                        end: 1.0,
+                                      ).animate(anim),
+                                      child: child,
+                                    ),
+                                  ),
+                                );
+                              },
+                              child: overlayChild,
                             );
                           },
                         );
@@ -1836,7 +1964,13 @@ class _ScoringScreenState extends State<ScoringScreen> {
             ),
 
             // 3. Raised Scoring Pad / Innings Break / Match Complete / Handed Over
-            AnimatedSwitcher(
+            AnimatedSize(
+              alignment: Alignment.bottomCenter,
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 240),
+              curve: Curves.easeOutCubic,
+              child: AnimatedSwitcher(
               duration: MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
                   : const Duration(milliseconds: 240),
@@ -1923,6 +2057,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
                           ),
                           onUndoTap: _undoLastBall,
                         ),
+              ),
             ),
           ],
         ),

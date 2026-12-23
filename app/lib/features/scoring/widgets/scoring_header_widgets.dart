@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -6,9 +8,9 @@ import '../../../theme/crease_theme.dart';
 import '../../../widgets/crease_ui.dart';
 
 /// Compact, unobtrusive offline / sync pill shown directly below [TopMatchBar]
-/// only when local ball events are pending cloud upload after a sync attempt.
-/// Takes zero height when online & synced so there is no flicker during scoring.
-class ScoringSyncPill extends StatelessWidget {
+/// when local ball events are pending cloud upload, briefly morphing to a
+/// crisp green `Synced` confirmation once upload finishes.
+class ScoringSyncPill extends StatefulWidget {
   const ScoringSyncPill({
     super.key,
     required this.unsyncedCount,
@@ -23,111 +25,180 @@ class ScoringSyncPill extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
+  State<ScoringSyncPill> createState() => _ScoringSyncPillState();
+}
+
+class _ScoringSyncPillState extends State<ScoringSyncPill> {
+  bool _justSynced = false;
+  Timer? _syncedTimer;
+
+  @override
+  void didUpdateWidget(covariant ScoringSyncPill oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final wasPending = oldWidget.showOffline && oldWidget.unsyncedCount > 0;
+    final nowSynced = widget.unsyncedCount == 0 && !widget.isSyncing;
+    if (wasPending && nowSynced) {
+      _syncedTimer?.cancel();
+      setState(() => _justSynced = true);
+      _syncedTimer = Timer(const Duration(milliseconds: 1200), () {
+        if (mounted) setState(() => _justSynced = false);
+      });
+    } else if (widget.unsyncedCount > 0 && _justSynced) {
+      _syncedTimer?.cancel();
+      _justSynced = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _syncedTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = context.crease;
-    final visible = showOffline && unsyncedCount > 0;
+    final disableAnim = MediaQuery.disableAnimationsOf(context);
+    final showPending = widget.showOffline && widget.unsyncedCount > 0;
+    final visible = showPending || _justSynced;
 
     return AnimatedSize(
-      duration: MediaQuery.disableAnimationsOf(context)
+      duration: disableAnim
           ? Duration.zero
-          : const Duration(milliseconds: 180),
+          : const Duration(milliseconds: 190),
       curve: Curves.easeOutCubic,
       alignment: Alignment.topCenter,
-      child: visible
-          ? Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 2),
-              child: Center(
-                child: Semantics(
-                  button: true,
-                  label: isSyncing
-                      ? 'Syncing match to cloud'
-                      : 'Saved offline, $unsyncedCount pending. Tap to retry sync.',
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 4,
-                    ),
-                    child: Material(
-                      color: c.pillMutedBg,
-                      shape: StadiumBorder(
-                        side: BorderSide(color: c.hairlineSubtle),
+      child: AnimatedSwitcher(
+        duration: disableAnim
+            ? Duration.zero
+            : const Duration(milliseconds: 180),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        child: !visible
+            ? const SizedBox.shrink(key: ValueKey('sync-hidden'))
+            : Padding(
+                key: ValueKey(
+                  _justSynced
+                      ? 'sync-done'
+                      : (widget.isSyncing ? 'sync-busy' : 'sync-offline'),
+                ),
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 2),
+                child: Center(
+                  child: Semantics(
+                    button: !_justSynced && !widget.isSyncing,
+                    label: _justSynced
+                        ? 'Match synced to cloud'
+                        : (widget.isSyncing
+                            ? 'Syncing match to cloud'
+                            : 'Saved offline, ${widget.unsyncedCount} pending. Tap to retry sync.'),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 4,
                       ),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: isSyncing
-                            ? null
-                            : () {
-                                HapticFeedback.selectionClick();
-                                onRetry();
-                              },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 5,
+                      child: Material(
+                        color: _justSynced ? c.pitchGreenSoft : c.pillMutedBg,
+                        shape: StadiumBorder(
+                          side: BorderSide(
+                            color: _justSynced
+                                ? c.pitchGreen.withValues(alpha: 0.35)
+                                : c.hairlineSubtle,
                           ),
-                          child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (isSyncing) ...[
-                              SizedBox(
-                                width: 12,
-                                height: 12,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 1.8,
-                                  color: c.pitchGreen,
-                                ),
-                              ),
-                              const SizedBox(width: 7),
-                              Text(
-                                'Syncing…',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .labelMedium
-                                    ?.copyWith(
-                                      fontSize: 11.5,
-                                      color: c.inkSecondary,
-                                    ),
-                              ),
-                            ] else ...[
-                              Icon(
-                                Icons.cloud_off_rounded,
-                                size: 13.5,
-                                color: c.inkSecondary,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                'Saved offline · $unsyncedCount pending',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .labelMedium
-                                    ?.copyWith(
-                                      fontSize: 11.5,
-                                      color: c.inkSecondary,
-                                    ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                'Retry',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .labelMedium
-                                    ?.copyWith(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: (_justSynced || widget.isSyncing)
+                              ? null
+                              : () {
+                                  HapticFeedback.selectionClick();
+                                  widget.onRetry();
+                                },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 5,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (_justSynced) ...[
+                                  Icon(
+                                    Icons.cloud_done_rounded,
+                                    size: 13.5,
+                                    color: c.pitchGreen,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'Synced',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelMedium
+                                        ?.copyWith(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: c.pitchGreen,
+                                        ),
+                                  ),
+                                ] else if (widget.isSyncing) ...[
+                                  SizedBox(
+                                    width: 12,
+                                    height: 12,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 1.8,
                                       color: c.pitchGreen,
                                     ),
-                              ),
-                            ],
-                          ],
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Text(
+                                    'Syncing…',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelMedium
+                                        ?.copyWith(
+                                          fontSize: 11.5,
+                                          color: c.inkSecondary,
+                                        ),
+                                  ),
+                                ] else ...[
+                                  Icon(
+                                    Icons.cloud_off_rounded,
+                                    size: 13.5,
+                                    color: c.inkSecondary,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'Saved offline · ${widget.unsyncedCount} pending',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelMedium
+                                        ?.copyWith(
+                                          fontSize: 11.5,
+                                          color: c.inkSecondary,
+                                        ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Retry',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelMedium
+                                        ?.copyWith(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: c.pitchGreen,
+                                        ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                    ),
                     ),
                   ),
                 ),
               ),
-            )
-          : const SizedBox.shrink(),
+      ),
     );
   }
 }
@@ -138,6 +209,7 @@ class TopMatchBar extends StatelessWidget {
     required this.title,
     required this.formatLabel,
     required this.isLive,
+    this.isPaused = false,
     this.isPublicLive = false,
     required this.onBack,
     required this.onOptions,
@@ -147,6 +219,7 @@ class TopMatchBar extends StatelessWidget {
   final String title;
   final String formatLabel;
   final bool isLive;
+  final bool isPaused;
   final bool isPublicLive;
   final VoidCallback onBack;
   final VoidCallback onOptions;
@@ -176,6 +249,13 @@ class TopMatchBar extends StatelessWidget {
                     if (isLive) ...[
                       const CreaseLiveDot(size: 7),
                       const SizedBox(width: 7),
+                    ] else if (isPaused) ...[
+                      Icon(
+                        Icons.pause_circle_outline_rounded,
+                        size: 14,
+                        color: c.inkSecondary,
+                      ),
+                      const SizedBox(width: 6),
                     ],
                     Flexible(
                       child: Text(
@@ -493,7 +573,7 @@ class OverTimeline extends StatelessWidget {
             children: [
               if (previousOver != null) ...[
                 Opacity(
-                  opacity: 0.45,
+                  opacity: 0.72,
                   child: Row(
                     children: [
                       Text(
@@ -630,7 +710,7 @@ class _BallCircle extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         scale: 0.9,
         child: SizedBox(
-          width: 40,
+          width: 44,
           height: 48,
           child: Center(
             child: Container(
@@ -664,12 +744,12 @@ class _BallCircle extends StatelessWidget {
     return TweenAnimationBuilder<double>(
       key: ValueKey('pop-${ball.id}'),
       tween: Tween<double>(begin: 0.0, end: 1.0),
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutBack,
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
       builder: (_, t, child) => Opacity(
-        opacity: t.clamp(0.0, 1.0),
+        opacity: t,
         child: Transform.scale(
-          scale: 0.65 + 0.35 * t,
+          scale: 0.78 + 0.22 * t,
           child: child,
         ),
       ),

@@ -31,6 +31,7 @@ class ScorecardChartsTab extends StatefulWidget {
 
 class _ScorecardChartsTabState extends State<ScorecardChartsTab> {
   int? _selectedWormOver;
+  double? _wormScrubFraction;
   int? _selectedManhattanIndex;
 
   @override
@@ -41,15 +42,27 @@ class _ScorecardChartsTabState extends State<ScorecardChartsTab> {
     }
   }
 
-  void _scrubWorm(double dx, double width, int maxOvers) {
+  void _scrubWorm(
+    double dx,
+    double width,
+    int maxOvers, {
+    bool continuous = false,
+  }) {
     if (maxOvers <= 0) return;
     const leftPad = 28.0;
-    final chartW = (width - leftPad).clamp(1.0, double.infinity);
+    const rightPad = 6.0;
+    final chartW = (width - leftPad - rightPad).clamp(1.0, double.infinity);
     final rel = ((dx - leftPad) / chartW).clamp(0.0, 1.0);
     final over = (rel * maxOvers).round().clamp(1, maxOvers);
+    final nextFraction = continuous ? rel : null;
     if (over != _selectedWormOver) {
       HapticFeedback.selectionClick();
-      setState(() => _selectedWormOver = over);
+      setState(() {
+        _selectedWormOver = over;
+        _wormScrubFraction = nextFraction;
+      });
+    } else if (nextFraction != _wormScrubFraction) {
+      setState(() => _wormScrubFraction = nextFraction);
     }
   }
 
@@ -176,55 +189,99 @@ class _ScorecardChartsTabState extends State<ScorecardChartsTab> {
                           ),
                 ],
               ),
-              if (activeWormOver != null) ...[
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: c.surfaceKey,
-                    borderRadius: BorderRadius.circular(CreaseRadius.badge),
-                    border: Border.all(color: c.hairlineSubtle),
-                  ),
-                  child: Wrap(
-                    spacing: 12,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(
-                        'After Ov $activeWormOver',
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                              color: c.inkPrimary,
-                              fontWeight: FontWeight.w700,
-                            ),
-                      ),
-                      if (pt1 != null)
-                        _ReadoutChip(
-                          color: c.chartSecondary,
-                          text:
-                              '${state.innings1.battingTeam}: ${pt1.cumulativeRuns}${pt1.wickets > 0 ? ' (${pt1.wickets}w)' : ''}',
-                        ),
-                      if (pt2 != null && state.innings2 != null)
-                        _ReadoutChip(
-                          color: c.pitchGreen,
-                          text:
-                              '${state.innings2!.battingTeam}: ${pt2.cumulativeRuns}${pt2.wickets > 0 ? ' (${pt2.wickets}w)' : ''}',
-                        ),
-                    ],
+              const SizedBox(height: 8),
+              // Fixed-height readout slot prevents chart shift under an active finger
+              Container(
+                constraints: const BoxConstraints(minHeight: 34),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                alignment: AlignmentDirectional.centerStart,
+                decoration: BoxDecoration(
+                  color: activeWormOver != null
+                      ? c.surfaceKey
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(CreaseRadius.badge),
+                  border: Border.all(
+                    color: activeWormOver != null
+                        ? c.hairlineSubtle
+                        : Colors.transparent,
                   ),
                 ),
-              ],
+                child: activeWormOver != null
+                    ? Wrap(
+                        spacing: 12,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            'After Ov $activeWormOver',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelMedium
+                                ?.copyWith(
+                                  color: c.inkPrimary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                          if (pt1 != null)
+                            _ReadoutChip(
+                              color: c.chartSecondary,
+                              text:
+                                  '${state.innings1.battingTeam}: ${pt1.cumulativeRuns}${pt1.wickets > 0 ? ' (${pt1.wickets}w)' : ''}',
+                            ),
+                          if (pt2 != null && state.innings2 != null)
+                            _ReadoutChip(
+                              color: c.pitchGreen,
+                              text:
+                                  '${state.innings2!.battingTeam}: ${pt2.cumulativeRuns}${pt2.wickets > 0 ? ' (${pt2.wickets}w)' : ''}',
+                            ),
+                        ],
+                      )
+                    : Text(
+                        maxWormOvers > 0
+                            ? 'Scrub across the graph to compare runs at any over'
+                            : 'No overs bowled yet',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: c.inkSecondary,
+                              fontSize: 11.5,
+                            ),
+                      ),
+              ),
               const SizedBox(height: 10),
               SizedBox(
                 height: 172,
                 child: LayoutBuilder(
                   builder: (context, constraints) => GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTapDown: (d) =>
-                        _scrubWorm(d.localPosition.dx, constraints.maxWidth, maxWormOvers),
-                    onHorizontalDragStart: (d) =>
-                        _scrubWorm(d.localPosition.dx, constraints.maxWidth, maxWormOvers),
-                    onHorizontalDragUpdate: (d) =>
-                        _scrubWorm(d.localPosition.dx, constraints.maxWidth, maxWormOvers),
+                    onTapDown: (d) => _scrubWorm(
+                      d.localPosition.dx,
+                      constraints.maxWidth,
+                      maxWormOvers,
+                    ),
+                    onHorizontalDragStart: (d) => _scrubWorm(
+                      d.localPosition.dx,
+                      constraints.maxWidth,
+                      maxWormOvers,
+                      continuous: true,
+                    ),
+                    onHorizontalDragUpdate: (d) => _scrubWorm(
+                      d.localPosition.dx,
+                      constraints.maxWidth,
+                      maxWormOvers,
+                      continuous: true,
+                    ),
+                    onHorizontalDragEnd: (_) {
+                      if (_wormScrubFraction != null) {
+                        setState(() => _wormScrubFraction = null);
+                      }
+                    },
+                    onHorizontalDragCancel: () {
+                      if (_wormScrubFraction != null) {
+                        setState(() => _wormScrubFraction = null);
+                      }
+                    },
                     child: TweenAnimationBuilder<double>(
                       tween: Tween(begin: 0.0, end: 1.0),
                       duration: MediaQuery.disableAnimationsOf(context)
@@ -241,6 +298,7 @@ class _ScorecardChartsTabState extends State<ScorecardChartsTab> {
                           gridColor: c.hairlineSubtle,
                           labelColor: c.inkSecondary,
                           selectedOver: activeWormOver,
+                          scrubFraction: _wormScrubFraction,
                           guideColor: c.inkPrimary.withValues(alpha: 0.28),
                           surfaceColor: c.surfaceGlass,
                           progress: progress,
@@ -341,6 +399,11 @@ class _ScorecardChartsTabState extends State<ScorecardChartsTab> {
                       constraints.maxWidth,
                       overs.length,
                       toggle: true,
+                    ),
+                    onHorizontalDragStart: (d) => _scrubManhattan(
+                      d.localPosition.dx,
+                      constraints.maxWidth,
+                      overs.length,
                     ),
                     onHorizontalDragUpdate: (d) => _scrubManhattan(
                       d.localPosition.dx,
@@ -564,6 +627,7 @@ class _WormPainter extends CustomPainter {
     required this.gridColor,
     required this.labelColor,
     required this.selectedOver,
+    this.scrubFraction,
     required this.guideColor,
     required this.surfaceColor,
     this.progress = 1.0,
@@ -577,6 +641,7 @@ class _WormPainter extends CustomPainter {
   final Color gridColor;
   final Color labelColor;
   final int? selectedOver;
+  final double? scrubFraction;
   final Color guideColor;
   final Color surfaceColor;
   final double progress;
@@ -675,11 +740,12 @@ class _WormPainter extends CustomPainter {
       );
     }
 
-    // Active vertical scrub rule
+    // Active vertical scrub rule (tracks finger 1:1 while dragging, snaps to over on release)
     if (selectedOver != null &&
         selectedOver! >= 1 &&
         selectedOver! <= maxOvers) {
-      final gx = leftPad + (selectedOver! / maxOvers) * chartW;
+      final frac = scrubFraction ?? (selectedOver! / maxOvers);
+      final gx = leftPad + frac.clamp(0.0, 1.0) * chartW;
       canvas.drawLine(
         Offset(gx, topPad),
         Offset(gx, topPad + chartH),
@@ -779,6 +845,7 @@ class _WormPainter extends CustomPainter {
       oldDelegate.series1 != series1 ||
       oldDelegate.series2 != series2 ||
       oldDelegate.selectedOver != selectedOver ||
+      oldDelegate.scrubFraction != scrubFraction ||
       oldDelegate.progress != progress ||
       oldDelegate.color1 != color1 ||
       oldDelegate.color2 != color2 ||

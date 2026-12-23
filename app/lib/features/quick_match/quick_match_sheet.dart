@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../data/local_event_store.dart';
@@ -19,6 +20,7 @@ Future<MatchConfig?> showQuickMatchSheet(
   BuildContext context, {
   Map<String, List<String>>? initialKnownTeams,
   String? defaultMyTeamName,
+  bool initialScheduleMode = false,
 }) {
   return Navigator.of(context).push<MatchConfig>(
     MaterialPageRoute(
@@ -26,6 +28,7 @@ Future<MatchConfig?> showQuickMatchSheet(
       builder: (_) => NewMatchScreen(
         initialKnownTeams: initialKnownTeams,
         defaultMyTeamName: defaultMyTeamName,
+        initialScheduleMode: initialScheduleMode,
       ),
     ),
   );
@@ -36,10 +39,12 @@ class NewMatchScreen extends StatefulWidget {
     super.key,
     this.initialKnownTeams,
     this.defaultMyTeamName,
+    this.initialScheduleMode = false,
   });
 
   final Map<String, List<String>>? initialKnownTeams;
   final String? defaultMyTeamName;
+  final bool initialScheduleMode;
 
   @override
   State<NewMatchScreen> createState() => _NewMatchScreenState();
@@ -77,11 +82,13 @@ class _NewMatchScreenState extends State<NewMatchScreen> {
   bool _showPlayers = false;
   bool _isPublicLive = false;
   bool _isScheduleMode = false;
+  double _swapIconTurns = 0;
   DateTime _scheduledAt = defaultMatchScheduleDateTime();
 
   @override
   void initState() {
     super.initState();
+    _isScheduleMode = widget.initialScheduleMode;
     if (widget.initialKnownTeams != null) {
       _knownTeams = {
         for (final e in widget.initialKnownTeams!.entries)
@@ -499,6 +506,7 @@ class _NewMatchScreenState extends State<NewMatchScreen> {
         centerTitle: false,
       ),
       body: ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.fromLTRB(0, 8, 0, 28),
         children: [
           Padding(
@@ -560,14 +568,25 @@ class _NewMatchScreenState extends State<NewMatchScreen> {
                             tooltip: 'Swap teams',
                             visualDensity: VisualDensity.compact,
                             onPressed: (_teamA != null || _teamB != null)
-                                ? _swapTeams
+                                ? () {
+                                    HapticFeedback.selectionClick();
+                                    setState(() => _swapIconTurns += 0.5);
+                                    _swapTeams();
+                                  }
                                 : null,
-                            icon: Icon(
-                              Icons.swap_horiz_rounded,
-                              size: 20,
-                              color: (_teamA != null || _teamB != null)
-                                  ? c.inkPrimary
-                                  : c.inkSecondary,
+                            icon: AnimatedRotation(
+                              turns: _swapIconTurns,
+                              duration: MediaQuery.disableAnimationsOf(context)
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 220),
+                              curve: Curves.easeOutCubic,
+                              child: Icon(
+                                Icons.swap_horiz_rounded,
+                                size: 20,
+                                color: (_teamA != null || _teamB != null)
+                                    ? c.inkPrimary
+                                    : c.inkSecondary,
+                              ),
                             ),
                           ),
                         ),
@@ -704,10 +723,24 @@ class _NewMatchScreenState extends State<NewMatchScreen> {
                   TextField(
                     controller: _customOversCtrl,
                     keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(3),
+                    ],
+                    onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
                       filled: true,
                       fillColor: c.surfaceGlass,
                       labelText: 'Custom overs per innings',
+                      errorText: () {
+                        final raw = _customOversCtrl.text.trim();
+                        if (raw.isEmpty) return 'Enter overs (1–450)';
+                        final parsed = int.tryParse(raw);
+                        if (parsed == null || parsed < 1 || parsed > 450) {
+                          return 'Must be between 1 and 450 overs';
+                        }
+                        return null;
+                      }(),
                       hintText: 'e.g. 15, 25, 40',
                     ),
                   ),

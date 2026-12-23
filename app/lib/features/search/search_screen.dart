@@ -412,7 +412,9 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
         ),
       ),
-      body: Column(
+      body: SafeArea(
+        top: false,
+        child: Column(
         children: [
           SizedBox(
             height: 46,
@@ -509,12 +511,9 @@ class _SearchScreenState extends State<SearchScreen> {
                         ),
                       )
                     : ListView(
-                        padding: EdgeInsets.fromLTRB(
-                          20,
-                          8,
-                          20,
-                          28 + MediaQuery.paddingOf(context).bottom,
-                        ),
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
                         children: [
                           if (showMatches &&
                               (localMatches.isNotEmpty ||
@@ -526,11 +525,15 @@ class _SearchScreenState extends State<SearchScreen> {
                                   name: m.config.teamA,
                                   teamId: m.config.teamAId,
                                   size: 38,
-                                  highlighted: m.summary.status == MatchStatus.live,
+                                  highlighted: m.summary.status ==
+                                          MatchStatus.live &&
+                                      !m.summary.isStaleLive(m.config),
                                 ),
                                 title: '${m.config.teamA} v ${m.config.teamB}',
                                 subtitle: m.summary.status == MatchStatus.live
-                                    ? 'Live · ${m.config.formatLabel}'
+                                    ? (m.summary.isStaleLive(m.config)
+                                        ? 'Paused · ${m.config.formatLabel}'
+                                        : 'Live · ${m.config.formatLabel}')
                                     : m.summary.status == MatchStatus.scheduled &&
                                             m.config.scheduledAt != null
                                         ? 'Upcoming · ${MatchConfig.formatScheduledCompact(m.config.scheduledAt!)}'
@@ -737,6 +740,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       ),
           ),
         ],
+      ),
       ),
     );
   }

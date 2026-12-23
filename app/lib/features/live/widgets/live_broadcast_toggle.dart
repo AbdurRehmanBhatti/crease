@@ -140,7 +140,12 @@ class LiveBroadcastToggleTile extends StatelessWidget {
                   activeThumbColor: c.pitchGreen,
                   activeTrackColor: c.pitchGreen.withValues(alpha: 0.35),
                   onChanged: (v) {
-                    HapticFeedback.selectionClick();
+                    // CupertinoSwitch fires its own native haptic on iOS/macOS
+                    final platform = Theme.of(context).platform;
+                    if (platform != TargetPlatform.iOS &&
+                        platform != TargetPlatform.macOS) {
+                      HapticFeedback.selectionClick();
+                    }
                     onChanged(v);
                   },
                 ),

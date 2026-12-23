@@ -44,7 +44,9 @@ class _TeamMatchesTabState extends State<TeamMatchesTab> {
     if (chipCtx != null) {
       Scrollable.ensureVisible(
         chipCtx,
-        duration: const Duration(milliseconds: 240),
+        duration: MediaQuery.disableAnimationsOf(chipCtx)
+            ? Duration.zero
+            : const Duration(milliseconds: 240),
         curve: Curves.easeOutCubic,
         alignment: 0.5,
       );
@@ -378,6 +380,8 @@ class TeamMatchCard extends StatelessWidget {
     final cfg = match.config;
     final sum = match.summary;
     final isLive = sum.status == MatchStatus.live;
+    final isStaleLive = sum.isStaleLive(cfg);
+    final isActiveLive = isLive && !isStaleLive;
     final isBreak = sum.status == MatchStatus.inningsBreak;
     final isScheduled = sum.status == MatchStatus.scheduled;
     final isCompleted = sum.status == MatchStatus.completed;
@@ -409,14 +413,15 @@ class TeamMatchCard extends StatelessWidget {
     return CreasePressable(
       onTap: onTap,
       child: GlassSurface(
-        borderColor: isLive ? c.pitchGreen.withValues(alpha: 0.45) : c.hairline,
+        borderColor:
+            isActiveLive ? c.pitchGreen.withValues(alpha: 0.45) : c.hairline,
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                if (isLive) ...[
+                if (isActiveLive) ...[
                   const CreaseLiveDot(size: 7),
                   const SizedBox(width: 6),
                   Text(
@@ -424,6 +429,20 @@ class TeamMatchCard extends StatelessWidget {
                     style: Theme.of(context).textTheme.labelMedium?.copyWith(
                           color: c.pitchGreen,
                           fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ] else if (isStaleLive) ...[
+                  Icon(
+                    Icons.pause_circle_outline_rounded,
+                    size: 13.5,
+                    color: c.inkSecondary,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Paused',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: c.inkSecondary,
+                          fontWeight: FontWeight.w600,
                         ),
                   ),
                 ] else if (isBreak)

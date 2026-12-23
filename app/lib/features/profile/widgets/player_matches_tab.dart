@@ -39,7 +39,9 @@ class _PlayerMatchesTabState extends State<PlayerMatchesTab> {
     if (chipCtx != null) {
       Scrollable.ensureVisible(
         chipCtx,
-        duration: const Duration(milliseconds: 240),
+        duration: MediaQuery.disableAnimationsOf(chipCtx)
+            ? Duration.zero
+            : const Duration(milliseconds: 240),
         curve: Curves.easeOutCubic,
         alignment: 0.5,
       );
@@ -376,7 +378,10 @@ class _PlayerMatchCard extends StatelessWidget {
     final c = context.crease;
     final m = item.match;
     final cfg = m.config;
+    final summary = MatchSummary.fromDerived(m);
     final isLive = m.status == MatchStatus.live;
+    final isStaleLive = summary.isStaleLive(cfg);
+    final isActiveLive = isLive && !isStaleLive;
     final isBreak = m.status == MatchStatus.inningsBreak;
     final outcome = _outcomeForPlayerTeam(m, item.playerSide);
 
@@ -398,7 +403,7 @@ class _PlayerMatchCard extends StatelessWidget {
       footerText = m.resultSummary!;
       footerColor = outcome == 'W' ? c.pitchGreen : c.inkSecondary;
     } else {
-      final liveLine = MatchSummary.fromDerived(m).statusLine;
+      final liveLine = summary.statusLine;
       if (liveLine != null) {
         footerText = liveLine;
         footerColor = isBreak ? c.inkSecondary : c.inkPrimary;
@@ -408,14 +413,15 @@ class _PlayerMatchCard extends StatelessWidget {
     return CreasePressable(
       onTap: onTap,
       child: GlassSurface(
-        borderColor: isLive ? c.pitchGreen.withValues(alpha: 0.45) : c.hairline,
+        borderColor:
+            isActiveLive ? c.pitchGreen.withValues(alpha: 0.45) : c.hairline,
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                if (isLive) ...[
+                if (isActiveLive) ...[
                   const CreaseLiveDot(size: 7),
                   const SizedBox(width: 6),
                   Text(
@@ -423,6 +429,20 @@ class _PlayerMatchCard extends StatelessWidget {
                     style: Theme.of(context).textTheme.labelMedium?.copyWith(
                           color: c.pitchGreen,
                           fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ] else if (isStaleLive) ...[
+                  Icon(
+                    Icons.pause_circle_outline_rounded,
+                    size: 13.5,
+                    color: c.inkSecondary,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Paused',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: c.inkSecondary,
+                          fontWeight: FontWeight.w600,
                         ),
                   ),
                 ] else if (isBreak)

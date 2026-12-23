@@ -6,7 +6,7 @@ import '../../../widgets/glass_surface.dart';
 
 /// Broadcast-grade live crease table showing active batters (R, B, 4s, 6s, SR)
 /// and current bowler figures (O, M, R, W, Eco) with crisp tabular alignment.
-class LiveCreaseCard extends StatelessWidget {
+class LiveCreaseCard extends StatefulWidget {
   const LiveCreaseCard({
     super.key,
     required this.strikerEmpty,
@@ -39,8 +39,33 @@ class LiveCreaseCard extends StatelessWidget {
   final VoidCallback onSelectNextBowler;
 
   @override
+  State<LiveCreaseCard> createState() => _LiveCreaseCardState();
+}
+
+class _LiveCreaseCardState extends State<LiveCreaseCard> {
+  double _swapTurns = 0;
+
+  @override
+  void didUpdateWidget(covariant LiveCreaseCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.strikerEmpty &&
+        !oldWidget.strikerEmpty &&
+        widget.striker.playerId == oldWidget.nonStriker.playerId &&
+        widget.nonStriker.playerId == oldWidget.striker.playerId &&
+        widget.striker.playerId.isNotEmpty) {
+      _swapTurns += 0.5;
+    }
+  }
+
+  void _handleSwap() {
+    setState(() => _swapTurns += 0.5);
+    widget.onSwapStrike();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final c = context.crease;
+    final disableAnim = MediaQuery.disableAnimationsOf(context);
     final headerStyle = Theme.of(context).textTheme.labelMedium?.copyWith(
           fontSize: 11,
           color: c.inkSecondary,
@@ -62,12 +87,19 @@ class LiveCreaseCard extends StatelessWidget {
                   child: Row(
                     children: [
                       Text('Batter', style: headerStyle),
-                      if (!isLastManStanding) ...[
+                      if (!widget.isLastManStanding) ...[
                         const SizedBox(width: 4),
-                        Icon(
-                          Icons.swap_vert_rounded,
-                          size: 13,
-                          color: c.inkSecondary.withValues(alpha: 0.7),
+                        AnimatedRotation(
+                          turns: _swapTurns,
+                          duration: disableAnim
+                              ? Duration.zero
+                              : const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          child: Icon(
+                            Icons.swap_vert_rounded,
+                            size: 13,
+                            color: c.inkSecondary.withValues(alpha: 0.7),
+                          ),
                         ),
                       ],
                     ],
@@ -82,20 +114,22 @@ class LiveCreaseCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 5),
-          if (strikerEmpty)
+          if (widget.strikerEmpty)
             _ActionCreaseRow(
               icon: Icons.person_add_alt_1_rounded,
-              label: isOpeningSelection ? 'Select striker' : 'Select next batter',
-              onTap: onSelectNextBatter,
+              label: widget.isOpeningSelection
+                  ? 'Select striker'
+                  : 'Select next batter',
+              onTap: widget.onSelectNextBatter,
             )
           else
             _BatterTableRow(
-              batter: striker,
+              batter: widget.striker,
               isStriker: true,
-              onTap: onSwapStrike,
+              onTap: _handleSwap,
             ),
           const SizedBox(height: 2),
-          if (isLastManStanding)
+          if (widget.isLastManStanding)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
               child: Row(
@@ -133,19 +167,19 @@ class LiveCreaseCard extends StatelessWidget {
                 ],
               ),
             )
-          else if (nonStrikerEmpty)
+          else if (widget.nonStrikerEmpty)
             _ActionCreaseRow(
               icon: Icons.person_add_alt_1_rounded,
-              label: isOpeningSelection
+              label: widget.isOpeningSelection
                   ? 'Select non-striker'
                   : 'Select next batter',
-              onTap: onSelectNonStriker ?? onSelectNextBatter,
+              onTap: widget.onSelectNonStriker ?? widget.onSelectNextBatter,
             )
           else
             _BatterTableRow(
-              batter: nonStriker,
+              batter: widget.nonStriker,
               isStriker: false,
-              onTap: onSwapStrike,
+              onTap: _handleSwap,
             ),
           Divider(height: 16, color: c.hairlineSubtle),
           // Bowler header
@@ -163,23 +197,23 @@ class LiveCreaseCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 5),
-          if (needsNewBowler || bowler.name.isEmpty)
+          if (widget.needsNewBowler || widget.bowler.name.isEmpty)
             _ActionCreaseRow(
               icon: Icons.sports_baseball_outlined,
-              label: bowler.name.isEmpty
+              label: widget.bowler.name.isEmpty
                   ? 'Select opening bowler'
                   : 'Select next bowler',
-              onTap: onSelectNextBowler,
+              onTap: widget.onSelectNextBowler,
             )
           else
             Semantics(
               button: true,
-              label: 'Change bowler, currently ${bowler.name}',
+              label: 'Change bowler, currently ${widget.bowler.name}',
               child: InkWell(
                 borderRadius: BorderRadius.circular(10),
-                onTap: onSelectNextBowler,
+                onTap: widget.onSelectNextBowler,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 42),
+                  constraints: const BoxConstraints(minHeight: 46),
                   child: Padding(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
@@ -190,7 +224,7 @@ class LiveCreaseCard extends StatelessWidget {
                             children: [
                               Flexible(
                                 child: Text(
-                                  bowler.name,
+                                  widget.bowler.name,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: Theme.of(context)
@@ -208,9 +242,9 @@ class LiveCreaseCard extends StatelessWidget {
                                 size: 14,
                                 color: c.inkSecondary,
                               ),
-                              if (maxOversPerBowler != null &&
-                                  bowler.legalBalls >=
-                                      maxOversPerBowler! * 6) ...[
+                              if (widget.maxOversPerBowler != null &&
+                                  widget.bowler.legalBalls >=
+                                      widget.maxOversPerBowler! * 6) ...[
                                 const SizedBox(width: 6),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
@@ -222,7 +256,7 @@ class LiveCreaseCard extends StatelessWidget {
                                     borderRadius: BorderRadius.circular(5),
                                   ),
                                   child: Text(
-                                    'Max ${maxOversPerBowler}ov',
+                                    'Max ${widget.maxOversPerBowler}ov',
                                     style: Theme.of(context)
                                         .textTheme
                                         .labelMedium
@@ -237,12 +271,20 @@ class LiveCreaseCard extends StatelessWidget {
                             ],
                           ),
                         ),
-                        _NumCell(bowler.oversText, width: 32),
-                        _NumCell('${bowler.maidens}', width: 26, muted: true),
-                        _NumCell('${bowler.runsConceded}', width: 30),
-                        _NumCell('${bowler.wickets}', width: 26, bold: true),
+                        _NumCell(widget.bowler.oversText, width: 32),
                         _NumCell(
-                          bowler.economy.toStringAsFixed(1),
+                          '${widget.bowler.maidens}',
+                          width: 26,
+                          muted: true,
+                        ),
+                        _NumCell('${widget.bowler.runsConceded}', width: 30),
+                        _NumCell(
+                          '${widget.bowler.wickets}',
+                          width: 26,
+                          bold: true,
+                        ),
+                        _NumCell(
+                          widget.bowler.economy.toStringAsFixed(1),
                           width: 44,
                           muted: true,
                         ),
@@ -272,31 +314,42 @@ class _BatterTableRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
+    final disableAnim = MediaQuery.disableAnimationsOf(context);
+    final animDuration =
+        disableAnim ? Duration.zero : const Duration(milliseconds: 180);
     return Semantics(
       button: true,
       label:
           '${isStriker ? 'Striker' : 'Non-striker'} ${batter.name}, ${batter.runs} runs off ${batter.balls} balls. Tap to swap strike.',
-      child: Material(
-        color: isStriker ? c.surfaceKey : Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
+      child: AnimatedContainer(
+        duration: animDuration,
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+          color: isStriker ? c.surfaceKey : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 42),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 7, 6, 7),
-              child: Row(
-            children: [
-              Container(
-                width: 3,
-                height: 16,
-                margin: const EdgeInsets.only(right: 7),
-                decoration: BoxDecoration(
-                  color: isStriker ? c.pitchGreen : Colors.transparent,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 46),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(4, 7, 6, 7),
+                child: Row(
+                  children: [
+                    AnimatedContainer(
+                      duration: animDuration,
+                      curve: Curves.easeOutCubic,
+                      width: 3,
+                      height: isStriker ? 16 : 6,
+                      margin: const EdgeInsetsDirectional.only(end: 7),
+                      decoration: BoxDecoration(
+                        color: isStriker ? c.pitchGreen : Colors.transparent,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
               Expanded(
                 child: Row(
                   children: [
@@ -338,6 +391,7 @@ class _BatterTableRow extends StatelessWidget {
         ),
       ),
     ),
+      ),
     );
   }
 }

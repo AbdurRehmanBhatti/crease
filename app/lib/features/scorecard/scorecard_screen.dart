@@ -34,7 +34,6 @@ class ScorecardScreen extends StatefulWidget {
 class _ScorecardScreenState extends State<ScorecardScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
-  int _tabIndex = 0;
   DerivedMatchState? _state;
   MatchConfig? _remoteConfig;
   List<BallEvent> _remoteEvents = [];
@@ -57,11 +56,6 @@ class _ScorecardScreenState extends State<ScorecardScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
-    _tabController.addListener(() {
-      if (_tabController.index != _tabIndex && mounted) {
-        setState(() => _tabIndex = _tabController.index);
-      }
-    });
     _load();
   }
 
@@ -851,6 +845,7 @@ class _ScorecardScreenState extends State<ScorecardScreen>
     final shownInnings = state.inningsByNumber(_selectedInnings);
 
     final activeInn = state.activeInnings;
+    final isCompleted = state.status == MatchStatus.completed;
     final isStaleLive =
         MatchSummary.fromDerived(state).isStaleLive(state.config);
     final isLiveMatch = state.status == MatchStatus.live && !isStaleLive;
@@ -866,70 +861,123 @@ class _ScorecardScreenState extends State<ScorecardScreen>
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         titleSpacing: 0,
-        title: Row(
-          children: [
-            if (isLiveMatch) ...[
-              CreaseLiveDot(size: 7, color: c.heroAccentGreen),
-              const SizedBox(width: 8),
-            ] else if (isStaleLive) ...[
-              Icon(
-                Icons.pause_circle_outline_rounded,
-                size: 14,
-                color: c.heroInkSecondary,
-              ),
-              const SizedBox(width: 6),
-            ],
-            Flexible(
-              child: Text(
-                activeInn.battingTeam,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: c.heroInkPrimary,
-                      fontWeight: FontWeight.w700,
+        title: isCompleted
+            ? Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      state.config.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            color: c.heroInkPrimary,
+                            fontWeight: FontWeight.w700,
+                          ),
                     ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              activeInn.scoreText,
-              style: creaseNumeralStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: c.heroInkPrimary,
-              ),
-            ),
-            const SizedBox(width: 5),
-            Text(
-              '(${activeInn.oversText})',
-              style: creaseNumeralStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-                color: c.heroInkSecondary,
-              ),
-            ),
-            if (crr != null && isLiveMatch) ...[
-              const SizedBox(width: 8),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: c.heroAccentGreen.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  'CRR $crr',
-                  style: creaseNumeralStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    color: c.heroAccentGreen,
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: c.heroAccentGreen.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      'FINAL',
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.7,
+                            color: c.heroAccentGreen,
+                          ),
+                    ),
+                  ),
+                ],
+              )
+            : Row(
+                children: [
+                  if (isLiveMatch) ...[
+                    CreaseLiveDot(size: 7, color: c.heroAccentGreen),
+                    const SizedBox(width: 8),
+                  ] else if (isStaleLive) ...[
+                    Icon(
+                      Icons.pause_circle_outline_rounded,
+                      size: 14,
+                      color: c.heroInkSecondary,
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(
+                    child: Text(
+                      activeInn.battingTeam,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            color: c.heroInkPrimary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    activeInn.scoreText,
+                    style: creaseNumeralStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: c.heroInkPrimary,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    '(${activeInn.oversText})',
+                    style: creaseNumeralStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: c.heroInkSecondary,
+                    ),
+                  ),
+                  if (crr != null && isLiveMatch) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.heroAccentGreen.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        'CRR $crr',
+                        style: creaseNumeralStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: c.heroAccentGreen,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
-            ],
-          ],
-        ),
         actions: [
+          if (!_isRemoteLive && !isCompleted)
+            IconButton(
+              tooltip: 'Resume scoring',
+              icon: Icon(
+                Icons.sports_cricket_rounded,
+                size: 20,
+                color: c.heroAccentGreen,
+              ),
+              onPressed: () async {
+                await Navigator.of(context).push(
+                  CreasePageRoute(
+                    builder: (_) => ScoringScreen(matchId: state.config.id),
+                  ),
+                );
+                _load();
+              },
+            ),
           IconButton(
             tooltip: 'Share match summary & live link',
             icon: Icon(Icons.share_rounded, color: c.heroInkPrimary),
@@ -942,19 +990,10 @@ class _ScorecardScreenState extends State<ScorecardScreen>
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-              child: CreaseSegmentedPill<int>(
-                selected: _tabIndex,
-                onChanged: (idx) {
-                  _tabController.animateTo(idx);
-                  setState(() => _tabIndex = idx);
-                },
-                items: const [
-                  (value: 0, label: 'Overview'),
-                  (value: 1, label: 'Scorecard'),
-                  (value: 2, label: 'Charts'),
-                  (value: 3, label: 'Overs'),
-                ],
+              padding: const EdgeInsets.only(top: 6),
+              child: CreaseTabBarPill(
+                controller: _tabController,
+                labels: const ['Overview', 'Scorecard', 'Charts', 'Overs'],
               ),
             ),
             Expanded(

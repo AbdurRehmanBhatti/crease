@@ -477,7 +477,9 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
             labels: ['Overview', 'Players', 'Matches', 'Stats'],
           ),
         ),
-        body: TabBarView(
+        body: SafeArea(
+          top: false,
+          child: TabBarView(
           children: [
             // TAB 1: OVERVIEW
             RefreshIndicator(
@@ -1034,7 +1036,12 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
                           onPressed: () =>
-                              DefaultTabController.of(tabCtx).animateTo(3),
+                              DefaultTabController.of(tabCtx).animateTo(
+                            3,
+                            duration: MediaQuery.disableAnimationsOf(tabCtx)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 240),
+                          ),
                           child: const Text('See all →'),
                         ),
                       ),
@@ -1652,6 +1659,7 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
               ],
             ),
           ],
+        ),
         ),
       ),
     );

@@ -47,7 +47,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final _resumeThrottle = ResumeSyncThrottle();
   final _liveCountThrottle =
       ResumeSyncThrottle(cooldown: const Duration(seconds: 30));
-  final ScrollController _scrollController = ScrollController();
+  final ScrollController _matchesScrollCtrl = ScrollController();
+  final ScrollController _teamsScrollCtrl = ScrollController();
+  final ScrollController _tournamentsScrollCtrl = ScrollController();
+  bool _liveTabMounted = false;
   MatchStatusCounts _statusCounts = const MatchStatusCounts();
   List<MatchSummaryEntry> _liveSummaries = [];
   List<MatchSummaryEntry> _upcomingSummaries = [];
@@ -83,7 +86,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    _scrollController.dispose();
+    _matchesScrollCtrl.dispose();
+    _teamsScrollCtrl.dispose();
+    _tournamentsScrollCtrl.dispose();
     WidgetsBinding.instance.removeObserver(this);
     LocalEventStore.instance.directoryNotifier
         .removeListener(_onDirectoryChanged);
@@ -441,12 +446,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _refreshTournament(tournament.id);
   }
 
-  Future<void> _createQuickMatch() async {
+  Future<void> _createQuickMatch({bool scheduleMode = false}) async {
     final myTeam = _teams.where((t) => t.isMyTeam).firstOrNull?.name;
     final config = await showQuickMatchSheet(
       context,
       initialKnownTeams: _knownRosters,
       defaultMyTeamName: myTeam,
+      initialScheduleMode: scheduleMode,
     );
     if (config == null) return;
     await LocalEventStore.instance.saveMatch(config);
@@ -572,23 +578,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await _loadMatches();
   }
 
-  String get _tabHeading => switch (_navIndex) {
+  String _headingForTab(int tabIndex) => switch (tabIndex) {
         1 => 'Live',
         2 => 'My Teams',
         3 => 'My Tournaments',
         _ => 'Crease',
       };
 
-  Widget _headerSliver() {
+  Widget _headerSliver(int tabIndex) {
     return HomeHeaderSliver(
-      navIndex: _navIndex,
-      heading: _tabHeading,
+      navIndex: tabIndex,
+      heading: _headingForTab(tabIndex),
       profile: _profile,
       isGuestAccount: _isGuestAccount,
       onOpenSearch: _openSearch,
       onOpenProfile: _openProfile,
     );
   }
+
+  ScrollController? _scrollControllerForTab(int tabIndex) => switch (tabIndex) {
+        0 => _matchesScrollCtrl,
+        2 => _teamsScrollCtrl,
+        3 => _tournamentsScrollCtrl,
+        _ => null,
+      };
 
   int _filterLoadSeq = 0;
 
@@ -600,13 +613,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     setState(() {
       _matchFilter = filter;
     });
-    if (scrollToTop && _scrollController.hasClients) {
+    if (scrollToTop && _matchesScrollCtrl.hasClients) {
       final disableAnim = MediaQuery.disableAnimationsOf(context);
       if (disableAnim) {
-        _scrollController.jumpTo(0);
+        _matchesScrollCtrl.jumpTo(0);
       } else {
         unawaited(
-          _scrollController.animateTo(
+          _matchesScrollCtrl.animateTo(
             0,
             duration: const Duration(milliseconds: 240),
             curve: Curves.easeOutCubic,
@@ -1075,7 +1088,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               subtitle:
                   'Schedule a fixture in advance so players can view the countdown and share the match poster.',
               actionLabel: 'Schedule match',
-              onAction: _createQuickMatch,
+              onAction: () => _createQuickMatch(scheduleMode: true),
             ),
           );
         } else {
@@ -1185,146 +1198,180 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             : CreaseBottomNav.scrollClearance) +
         (activeLocalLive != null ? 52 : 0);
 
-    return Scaffold(
+    return PopScope(
+      canPop: _navIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _navIndex != 0) {
+          HapticFeedback.selectionClick();
+          setState(() => _navIndex = 0);
+        }
+      },
+      child: Scaffold(
       backgroundColor: c.ground,
       extendBody: true,
       body: SafeArea(
         bottom: false,
-        child: AnimatedSwitcher(
-          duration:
-              disableAnim ? Duration.zero : const Duration(milliseconds: 190),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (child, animation) {
-            if (disableAnim) return child;
-            final slide = Tween<Offset>(
-              begin: const Offset(0, 0.018),
-              end: Offset.zero,
-            ).animate(animation);
-            return FadeTransition(
-              opacity: animation,
-              child: SlideTransition(position: slide, child: child),
-            );
-          },
-          child: KeyedSubtree(
-            key: ValueKey('home-tab-$_navIndex'),
-            child: _navIndex == 1
-                ? LiveTabView(
-                    headerSliver: _headerSliver(),
-                    onLiveCountChanged: (count) {
-                      if (!mounted || count == _publicLiveCount) return;
-                      setState(() => _publicLiveCount = count);
-                    },
-                    onStartMatch: () {
-                      setState(() => _navIndex = 0);
-                      _createQuickMatch();
-                    },
-                  )
-                : RefreshIndicator(
-                color: c.pitchGreen,
-                backgroundColor: c.surfaceGlass,
-                onRefresh: _refreshAndSync,
-                child: CustomScrollView(
-                  controller: _scrollController,
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  slivers: [
-                    _headerSliver(),
-              if (_navIndex == 0) ...[
-                if (_loading)
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
-                    sliver: SliverList.separated(
-                      itemCount: 3,
-                      separatorBuilder: (_, _) => const SizedBox(height: 12),
-                      itemBuilder: (_, _) => const CreaseSkeletonBox(height: 132),
-                    ),
-                  )
-                else if (!hasAnyMatches)
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Center(
-                      child: Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          28,
-                          0,
-                          28,
-                          bottomClearance * 0.75,
-                        ),
-                        child: GlassSurface(
-                          padding: const EdgeInsets.all(24),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const CreaseMark(size: 40),
-                              const SizedBox(height: 16),
-                              Text(
-                                'No matches yet',
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                'Start a quick match or join an active game with a scorer code.',
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context).textTheme.bodyMedium,
-                              ),
-                              const SizedBox(height: 18),
-                              SizedBox(
-                                width: double.infinity,
-                                child: FilledButton.icon(
-                                  onPressed: _createQuickMatch,
-                                  icon: const Icon(Icons.add_rounded, size: 18),
-                                  label: const Text('Start match'),
+        child: IndexedStack(
+          index: _navIndex,
+          children: [
+            // Tab 0: Matches
+            RefreshIndicator(
+              color: c.pitchGreen,
+              backgroundColor: c.surfaceGlass,
+              onRefresh: _refreshAndSync,
+              child: CustomScrollView(
+                controller: _matchesScrollCtrl,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  _headerSliver(0),
+                  if (_loading)
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
+                      sliver: SliverList.separated(
+                        itemCount: 3,
+                        separatorBuilder: (_, _) => const SizedBox(height: 12),
+                        itemBuilder: (_, _) =>
+                            const CreaseSkeletonBox(height: 132),
+                      ),
+                    )
+                  else if (!hasAnyMatches)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            28,
+                            0,
+                            28,
+                            bottomClearance * 0.75,
+                          ),
+                          child: GlassSurface(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const CreaseMark(size: 40),
+                                const SizedBox(height: 16),
+                                Text(
+                                  'No matches yet',
+                                  style: Theme.of(context).textTheme.titleLarge,
                                 ),
-                              ),
-                              const SizedBox(height: 8),
-                              SizedBox(
-                                width: double.infinity,
-                                child: OutlinedButton.icon(
-                                  onPressed: _joinAsScorer,
-                                  icon: const Icon(
-                                    Icons.swap_horiz_rounded,
-                                    size: 18,
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Start a quick match or join an active game with a scorer code.',
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
+                                const SizedBox(height: 18),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: FilledButton.icon(
+                                    onPressed: _createQuickMatch,
+                                    icon:
+                                        const Icon(Icons.add_rounded, size: 18),
+                                    label: const Text('Start match'),
                                   ),
-                                  label: const Text('Join with scorer code'),
                                 ),
-                              ),
-                            ],
+                                const SizedBox(height: 8),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: OutlinedButton.icon(
+                                    onPressed: _joinAsScorer,
+                                    icon: const Icon(
+                                      Icons.swap_horiz_rounded,
+                                      size: 18,
+                                    ),
+                                    label: const Text('Join with scorer code'),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  )
-                else
-                  ..._buildMatchesTabSlivers(context),
-              ] else if (_navIndex == 2)
-                TeamsTabView(
-                  savedTeams: _teams,
-                  knownRosters: _knownRosters,
-                  matchSummaries: _allSummariesCache ?? const [],
-                  onChanged: _loadMatches,
-                )
-              else if (_navIndex == 3)
-                ...buildHomeTournamentsSlivers(
-                  context,
-                  tournaments: _tournaments,
-                  tournamentMatches: tournamentMatches,
-                  onCreateTournament: _createTournament,
-                  onOpenTournament: (t) async {
-                    await Navigator.of(context).push(
-                      CreasePageRoute(
-                        builder: (_) =>
-                            TournamentDetailScreen(tournamentId: t.id),
-                      ),
-                    );
-                    _refreshTournament(t.id);
-                  },
-                ),
-              if (!(_navIndex == 0 && !_loading && !hasAnyMatches))
-                SliverToBoxAdapter(child: SizedBox(height: bottomClearance)),
-            ],
-          ),
-        ),
-        ),
+                    )
+                  else ...[
+                    ..._buildMatchesTabSlivers(context),
+                    SliverToBoxAdapter(child: SizedBox(height: bottomClearance)),
+                  ],
+                ],
+              ),
+            ),
+
+            // Tab 1: Live (lazy-mounted on first visit, kept alive thereafter)
+            if (_liveTabMounted || _navIndex == 1)
+              LiveTabView(
+                headerSliver: _headerSliver(1),
+                bottomClearance: bottomClearance,
+                onLiveCountChanged: (count) {
+                  if (!mounted || count == _publicLiveCount) return;
+                  setState(() => _publicLiveCount = count);
+                },
+                onStartMatch: () {
+                  setState(() => _navIndex = 0);
+                  _createQuickMatch();
+                },
+              )
+            else
+              const SizedBox.shrink(),
+
+            // Tab 2: My Teams
+            RefreshIndicator(
+              color: c.pitchGreen,
+              backgroundColor: c.surfaceGlass,
+              onRefresh: _refreshAndSync,
+              child: CustomScrollView(
+                controller: _teamsScrollCtrl,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  _headerSliver(2),
+                  TeamsTabView(
+                    savedTeams: _teams,
+                    knownRosters: _knownRosters,
+                    matchSummaries: _allSummariesCache ?? const [],
+                    onChanged: _loadMatches,
+                  ),
+                  SliverToBoxAdapter(child: SizedBox(height: bottomClearance)),
+                ],
+              ),
+            ),
+
+            // Tab 3: My Tournaments
+            RefreshIndicator(
+              color: c.pitchGreen,
+              backgroundColor: c.surfaceGlass,
+              onRefresh: _refreshAndSync,
+              child: CustomScrollView(
+                controller: _tournamentsScrollCtrl,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  _headerSliver(3),
+                  ...buildHomeTournamentsSlivers(
+                    context,
+                    tournaments: _tournaments,
+                    tournamentMatches: tournamentMatches,
+                    onCreateTournament: _createTournament,
+                    onOpenTournament: (t) async {
+                      await Navigator.of(context).push(
+                        CreasePageRoute(
+                          builder: (_) =>
+                              TournamentDetailScreen(tournamentId: t.id),
+                        ),
+                      );
+                      _refreshTournament(t.id);
+                    },
+                  ),
+                  SliverToBoxAdapter(child: SizedBox(height: bottomClearance)),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
       floatingActionButtonLocation: const CreaseDockFabLocation(),
@@ -1409,13 +1456,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             hasActiveLive: _publicLiveCount > 0,
             onSelect: (i) {
               if (i == _navIndex) {
-                if (_scrollController.hasClients &&
-                    _scrollController.offset > 0) {
+                final ctrl = _scrollControllerForTab(i);
+                if (ctrl != null && ctrl.hasClients && ctrl.offset > 0) {
                   HapticFeedback.selectionClick();
                   if (disableAnim) {
-                    _scrollController.jumpTo(0);
+                    ctrl.jumpTo(0);
                   } else {
-                    _scrollController.animateTo(
+                    ctrl.animateTo(
                       0,
                       duration: const Duration(milliseconds: 260),
                       curve: Curves.easeOutCubic,
@@ -1425,7 +1472,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 return;
               }
               HapticFeedback.selectionClick();
-              setState(() => _navIndex = i);
+              setState(() {
+                _navIndex = i;
+                if (i == 1) _liveTabMounted = true;
+              });
               if (i == 2) {
                 unawaited(_ensureAllSummariesLoaded());
               } else if (i == 3) {
@@ -1434,6 +1484,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             },
           ),
         ],
+      ),
       ),
     );
   }

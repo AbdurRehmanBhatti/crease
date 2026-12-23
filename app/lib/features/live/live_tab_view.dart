@@ -32,11 +32,13 @@ class LiveTabView extends StatefulWidget {
     required this.headerSliver,
     required this.onLiveCountChanged,
     required this.onStartMatch,
+    this.bottomClearance,
   });
 
   final Widget headerSliver;
   final ValueChanged<int> onLiveCountChanged;
   final VoidCallback onStartMatch;
+  final double? bottomClearance;
 
   @override
   State<LiveTabView> createState() => _LiveTabViewState();
@@ -159,26 +161,141 @@ class _LiveTabViewState extends State<LiveTabView> with WidgetsBindingObserver {
         slivers: [
           widget.headerSliver,
 
-          // Gliding segmented filter pill matching CreaseBottomNav
+          // Closed full-width pill filter rail: fits all 5 labels cleanly on
+          // standard phones and scrolls smoothly inside the pill if counts grow.
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: CreaseSegmentedPill<_LiveFilter>(
-                compact: true,
-                selected: _filter,
-                onChanged: (f) => setState(() => _filter = f),
-                items: [
-                  for (final f in _LiveFilter.values)
-                    (
-                      value: f,
-                      label: f == _LiveFilter.matches && liveMatches.isNotEmpty
-                          ? '${f.label} (${liveMatches.length})'
-                          : (f == _LiveFilter.upcoming &&
-                                  upcomingMatches.isNotEmpty
-                              ? '${f.label} (${upcomingMatches.length})'
-                              : f.label),
+              child: MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: MediaQuery.textScalerOf(context).clamp(
+                    minScaleFactor: 1.0,
+                    maxScaleFactor: 1.25,
+                  ),
+                ),
+                child: Container(
+                  height: 44,
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? c.heroSurface
+                        : c.surfaceGlass,
+                    borderRadius: BorderRadius.circular(CreaseRadius.pill),
+                    border: Border.all(color: c.hairline, width: 1),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(CreaseRadius.pill),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: LayoutBuilder(
+                        builder: (ctx, constraints) => SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minWidth: constraints.maxWidth,
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                for (final f in _LiveFilter.values)
+                                  Builder(
+                                    builder: (chipCtx) {
+                                      final isSelected = _filter == f;
+                                      final isDark =
+                                          Theme.of(chipCtx).brightness ==
+                                              Brightness.dark;
+                                      final label = f == _LiveFilter.matches &&
+                                              liveMatches.isNotEmpty
+                                          ? '${f.label} (${liveMatches.length})'
+                                          : (f == _LiveFilter.upcoming &&
+                                                  upcomingMatches.isNotEmpty
+                                              ? '${f.label} (${upcomingMatches.length})'
+                                              : f.label);
+                                      return Semantics(
+                                        button: true,
+                                        selected: isSelected,
+                                        excludeSemantics: true,
+                                        label: label,
+                                        child: InkWell(
+                                          borderRadius: BorderRadius.circular(
+                                            CreaseRadius.pill,
+                                          ),
+                                          onTap: () {
+                                            if (isSelected) return;
+                                            HapticFeedback.selectionClick();
+                                            setState(() => _filter = f);
+                                            Scrollable.ensureVisible(
+                                              chipCtx,
+                                              duration:
+                                                  MediaQuery.disableAnimationsOf(
+                                                chipCtx,
+                                              )
+                                                      ? Duration.zero
+                                                      : const Duration(
+                                                          milliseconds: 220,
+                                                        ),
+                                              curve: Curves.easeOutCubic,
+                                              alignment: 0.5,
+                                            );
+                                          },
+                                          child: AnimatedContainer(
+                                            duration:
+                                                MediaQuery.disableAnimationsOf(
+                                              chipCtx,
+                                            )
+                                                    ? Duration.zero
+                                                    : const Duration(
+                                                        milliseconds: 180,
+                                                      ),
+                                            curve: Curves.easeOutCubic,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                            ),
+                                            alignment: Alignment.center,
+                                            decoration: BoxDecoration(
+                                              color: isSelected
+                                                  ? (isDark
+                                                      ? c.pitchGreen.withValues(
+                                                          alpha: 0.20,
+                                                        )
+                                                      : c.pitchGreenSoft)
+                                                  : Colors.transparent,
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                CreaseRadius.pill,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              label,
+                                              maxLines: 1,
+                                              softWrap: false,
+                                              style: Theme.of(chipCtx)
+                                                  .textTheme
+                                                  .labelMedium
+                                                  ?.copyWith(
+                                                    fontSize: 11.8,
+                                                    letterSpacing: 0.1,
+                                                    color: isSelected
+                                                        ? c.pitchGreen
+                                                        : c.inkSecondary,
+                                                    fontWeight: isSelected
+                                                        ? FontWeight.w700
+                                                        : FontWeight.w500,
+                                                  ),
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
-                ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -270,26 +387,70 @@ class _LiveTabViewState extends State<LiveTabView> with WidgetsBindingObserver {
     required List<LiveFeedTournament> tournaments,
     required DateTime serverNow,
   }) {
-    // Dedicated Upcoming filter
-    if (_filter == _LiveFilter.upcoming) {
-      if (upcomingMatches.isEmpty) {
+    final clearance =
+        widget.bottomClearance ?? (MediaQuery.paddingOf(context).bottom + 96);
+    final bottomSpacer = SliverToBoxAdapter(child: SizedBox(height: clearance));
+
+    // Dedicated Live Matches filter
+    if (_filter == _LiveFilter.matches) {
+      if (liveMatches.isEmpty) {
         return [
           SliverFillRemaining(
             hasScrollBody: false,
-            child: _LiveEmptyState(
-              icon: Icons.event_rounded,
-              title: 'No upcoming public matches',
-              body:
-                  'Schedule a match and turn on Show on Live tab so followers can track the countdown here.',
-              actionLabel: 'Schedule a match',
-              onAction: widget.onStartMatch,
+            child: Padding(
+              padding: EdgeInsets.only(bottom: clearance * 0.7),
+              child: _LiveEmptyState(
+                icon: Icons.sensors_rounded,
+                title: 'No public matches live right now',
+                body:
+                    'Start any match and turn on Show on Live tab to broadcast live scoring here.',
+                actionLabel: 'Start a match',
+                onAction: widget.onStartMatch,
+              ),
             ),
           ),
         ];
       }
       return [
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 2, 20, 36),
+          padding: const EdgeInsets.fromLTRB(20, 2, 20, 12),
+          sliver: SliverList.separated(
+            itemCount: liveMatches.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            itemBuilder: (_, i) => _LiveFeedMatchCard(
+              match: liveMatches[i],
+              serverNow: serverNow,
+              onTap: () => _openMatch(liveMatches[i].id),
+            ),
+          ),
+        ),
+        bottomSpacer,
+      ];
+    }
+
+    // Dedicated Upcoming filter
+    if (_filter == _LiveFilter.upcoming) {
+      if (upcomingMatches.isEmpty) {
+        return [
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Padding(
+              padding: EdgeInsets.only(bottom: clearance * 0.7),
+              child: _LiveEmptyState(
+                icon: Icons.event_rounded,
+                title: 'No upcoming public matches',
+                body:
+                    'Schedule a match and turn on Show on Live tab so followers can track the countdown here.',
+                actionLabel: 'Schedule a match',
+                onAction: widget.onStartMatch,
+              ),
+            ),
+          ),
+        ];
+      }
+      return [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 2, 20, 12),
           sliver: SliverList.separated(
             itemCount: upcomingMatches.length,
             separatorBuilder: (_, _) => const SizedBox(height: 10),
@@ -300,6 +461,7 @@ class _LiveTabViewState extends State<LiveTabView> with WidgetsBindingObserver {
             ),
           ),
         ),
+        bottomSpacer,
       ];
     }
 
@@ -309,18 +471,21 @@ class _LiveTabViewState extends State<LiveTabView> with WidgetsBindingObserver {
         return [
           SliverFillRemaining(
             hasScrollBody: false,
-            child: _LiveEmptyState(
-              icon: Icons.emoji_events_outlined,
-              title: 'No public tournaments yet',
-              body:
-                  'Open any tournament you manage and tap Go live to list its standings and fixtures here.',
+            child: Padding(
+              padding: EdgeInsets.only(bottom: clearance * 0.7),
+              child: _LiveEmptyState(
+                icon: Icons.emoji_events_outlined,
+                title: 'No public tournaments yet',
+                body:
+                    'Open any tournament you manage and tap Go live to list its standings and fixtures here.',
+              ),
             ),
           ),
         ];
       }
       return [
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 2, 20, 36),
+          padding: const EdgeInsets.fromLTRB(20, 2, 20, 12),
           sliver: SliverList.separated(
             itemCount: tournaments.length,
             separatorBuilder: (_, _) => const SizedBox(height: 10),
@@ -330,6 +495,7 @@ class _LiveTabViewState extends State<LiveTabView> with WidgetsBindingObserver {
             ),
           ),
         ),
+        bottomSpacer,
       ];
     }
 
@@ -339,18 +505,21 @@ class _LiveTabViewState extends State<LiveTabView> with WidgetsBindingObserver {
         return [
           SliverFillRemaining(
             hasScrollBody: false,
-            child: _LiveEmptyState(
-              icon: Icons.history_rounded,
-              title: 'No recent public results',
-              body:
-                  'Completed matches broadcast on Crease Live will appear here.',
+            child: Padding(
+              padding: EdgeInsets.only(bottom: clearance * 0.7),
+              child: _LiveEmptyState(
+                icon: Icons.history_rounded,
+                title: 'No recent public results',
+                body:
+                    'Completed matches broadcast on Crease Live will appear here.',
+              ),
             ),
           ),
         ];
       }
       return [
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 2, 20, 36),
+          padding: const EdgeInsets.fromLTRB(20, 2, 20, 12),
           sliver: SliverList.separated(
             itemCount: recentMatches.length,
             separatorBuilder: (_, _) => const SizedBox(height: 10),
@@ -361,12 +530,12 @@ class _LiveTabViewState extends State<LiveTabView> with WidgetsBindingObserver {
             ),
           ),
         ),
+        bottomSpacer,
       ];
     }
 
-    // All or Matches filter
-    final showTournamentsStrip =
-        _filter == _LiveFilter.all && tournaments.isNotEmpty;
+    // All filter
+    final showTournamentsStrip = tournaments.isNotEmpty;
     final hasAnyContent = liveMatches.isNotEmpty ||
         upcomingMatches.isNotEmpty ||
         recentMatches.isNotEmpty ||
@@ -376,13 +545,16 @@ class _LiveTabViewState extends State<LiveTabView> with WidgetsBindingObserver {
       return [
         SliverFillRemaining(
           hasScrollBody: false,
-          child: _LiveEmptyState(
-            icon: Icons.sensors_rounded,
-            title: 'No public matches live yet',
-            body:
-                'Start any match or tournament and turn on Show on Live tab to broadcast it here.',
-            actionLabel: 'Start a match',
-            onAction: widget.onStartMatch,
+          child: Padding(
+            padding: EdgeInsets.only(bottom: clearance * 0.7),
+            child: _LiveEmptyState(
+              icon: Icons.sensors_rounded,
+              title: 'No public matches live yet',
+              body:
+                  'Start any match or tournament and turn on Show on Live tab to broadcast it here.',
+              actionLabel: 'Start a match',
+              onAction: widget.onStartMatch,
+            ),
           ),
         ),
       ];
@@ -590,13 +762,7 @@ class _LiveTabViewState extends State<LiveTabView> with WidgetsBindingObserver {
       );
     }
 
-    slivers.add(
-      SliverToBoxAdapter(
-        child: SizedBox(
-          height: MediaQuery.paddingOf(context).bottom + 96,
-        ),
-      ),
-    );
+    slivers.add(bottomSpacer);
 
     return slivers;
   }
@@ -898,8 +1064,8 @@ class _LastBallPill extends StatelessWidget {
     final Color fg;
     switch (kind) {
       case 'wicket':
-        bg = onDarkHero ? CreaseColors.wicketRed : c.wicketRedSoft;
-        fg = onDarkHero ? Colors.white : c.wicketRed;
+        bg = onDarkHero ? c.wicketRed : c.wicketRedSoft;
+        fg = onDarkHero ? c.onWicketRed : c.wicketRed;
       case 'boundary':
         bg = onDarkHero
             ? c.heroAccentGreen.withValues(alpha: 0.22)

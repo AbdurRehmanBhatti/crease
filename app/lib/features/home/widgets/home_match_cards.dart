@@ -272,11 +272,20 @@ class HomeMatchScoreCard extends StatelessWidget {
   final VoidCallback? onToggleVisibility;
   final VoidCallback onDelete;
 
+  static String _idleAgeLabel(DateTime lastActivityAt) {
+    final diff = DateTime.now().difference(lastActivityAt);
+    if (diff.inDays >= 1) return '${diff.inDays}d ago';
+    final hours = diff.inHours.clamp(1, 23);
+    return '${hours}h ago';
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
     final sum = match.summary;
     final isLive = sum.status == MatchStatus.live;
+    final isStaleLive = sum.isStaleLive(match.config);
+    final isActiveLive = isLive && !isStaleLive;
     final isBreak = sum.status == MatchStatus.inningsBreak;
     final isCompleted = sum.status == MatchStatus.completed;
     final inn2Started = sum.inn2Started;
@@ -284,7 +293,7 @@ class HomeMatchScoreCard extends StatelessWidget {
     final team2Name = match.teamNameForSide(sum.inn1BowlingSide);
     final activeTeam = match.teamNameForSide(sum.activeBattingSide);
 
-    final isHero = isLive || isBreak;
+    final isHero = isActiveLive || isBreak;
     final primaryInk = isHero ? c.heroInkPrimary : c.inkPrimary;
     final secondaryInk = isHero ? c.heroInkSecondary : c.inkSecondary;
     final accentGreen = isHero ? c.heroAccentGreen : c.pitchGreen;
@@ -312,7 +321,7 @@ class HomeMatchScoreCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                if (isLive) ...[
+                if (isActiveLive) ...[
                   CreaseLiveDot(size: 7, color: accentGreen),
                   const SizedBox(width: 6),
                   Text(
@@ -321,6 +330,22 @@ class HomeMatchScoreCard extends StatelessWidget {
                           color: accentGreen,
                           fontWeight: FontWeight.w800,
                           letterSpacing: 0.7,
+                          fontSize: 11,
+                        ),
+                  ),
+                ] else if (isStaleLive) ...[
+                  Icon(
+                    Icons.pause_circle_outline_rounded,
+                    size: 13.5,
+                    color: secondaryInk,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    'PAUSED',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: secondaryInk,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.6,
                           fontSize: 11,
                         ),
                   ),
@@ -350,6 +375,16 @@ class HomeMatchScoreCard extends StatelessWidget {
                         ),
                   ),
                 ),
+                if (isStaleLive) ...[
+                  const SizedBox(width: 6),
+                  Text(
+                    _idleAgeLabel(sum.lastActivityAt ?? match.config.createdAt),
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          fontSize: 11,
+                          color: secondaryInk,
+                        ),
+                  ),
+                ],
                 if (match.config.isPublicLive) ...[
                   const SizedBox(width: 6),
                   Container(

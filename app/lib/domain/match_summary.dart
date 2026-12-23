@@ -30,6 +30,7 @@ class MatchSummary {
     this.resultSummary,
     this.statusLine,
     this.unsyncedCount = 0,
+    this.lastActivityAt,
   });
 
   final MatchStatus status;
@@ -46,6 +47,18 @@ class MatchSummary {
   final String? resultSummary;
   final String? statusLine;
   final int unsyncedCount;
+  final DateTime? lastActivityAt;
+
+  /// Matches Crease's 4h (limited-overs) / 24h (Test) anti-zombie freshness
+  /// window so abandoned local matches render as paused instead of `LIVE`.
+  bool isStaleLive(MatchConfig config, {DateTime? now}) {
+    if (status != MatchStatus.live) return false;
+    final ref = lastActivityAt ?? config.createdAt;
+    final idle = (now ?? DateTime.now()).difference(ref);
+    final threshold =
+        config.isTestMatch ? const Duration(hours: 24) : const Duration(hours: 4);
+    return idle >= threshold;
+  }
 
   MatchSide get inn1BowlingSide =>
       inn1BattingSide == MatchSide.a ? MatchSide.b : MatchSide.a;
@@ -73,6 +86,17 @@ class MatchSummary {
       statusLine = 'Innings break';
     }
 
+    DateTime? latestBallAt;
+    for (final inn in derived.allInnings) {
+      for (final over in inn.overs) {
+        if (over.balls.isEmpty) continue;
+        final ts = over.balls.last.createdAt;
+        if (latestBallAt == null || ts.isAfter(latestBallAt)) {
+          latestBallAt = ts;
+        }
+      }
+    }
+
     return MatchSummary(
       status: derived.status,
       activeInningsNumber: derived.activeInningsNumber,
@@ -88,6 +112,7 @@ class MatchSummary {
       resultSummary: derived.resultSummary,
       statusLine: statusLine,
       unsyncedCount: derived.unsyncedCount,
+      lastActivityAt: latestBallAt ?? derived.config.createdAt,
     );
   }
 
@@ -126,6 +151,7 @@ class MatchSummary {
         resultSummary: resultSummary,
         statusLine: statusLine,
         unsyncedCount: unsyncedCount ?? this.unsyncedCount,
+        lastActivityAt: lastActivityAt,
       );
 
   Map<String, Object?> toMap() => {
@@ -143,6 +169,8 @@ class MatchSummary {
         'result_summary': resultSummary,
         'status_line': statusLine,
         'unsynced_count': unsyncedCount,
+        if (lastActivityAt != null)
+          'last_activity_at': lastActivityAt!.millisecondsSinceEpoch,
       };
 
   String toJsonString() => jsonEncode(toMap());
@@ -171,6 +199,11 @@ class MatchSummary {
       resultSummary: map['result_summary'] as String?,
       statusLine: map['status_line'] as String?,
       unsyncedCount: (map['unsynced_count'] as num?)?.toInt() ?? 0,
+      lastActivityAt: map['last_activity_at'] is num
+          ? DateTime.fromMillisecondsSinceEpoch(
+              (map['last_activity_at'] as num).toInt(),
+            )
+          : null,
     );
   }
 

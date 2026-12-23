@@ -492,19 +492,8 @@ class _PreMatchCentreViewState extends State<PreMatchCentreView> {
                 ),
               ),
           ],
-          bottom: TabBar(
-            labelColor: c.inkPrimary,
-            indicatorColor: c.pitchGreen,
-            indicatorWeight: 2.5,
-            unselectedLabelColor: c.inkSecondary,
-            dividerColor: c.hairlineSubtle,
-            labelStyle: Theme.of(context).textTheme.titleSmall,
-            labelPadding: const EdgeInsets.symmetric(horizontal: 6),
-            tabs: const [
-              Tab(text: 'Summary'),
-              Tab(text: 'Squads'),
-              Tab(text: 'Head to Head'),
-            ],
+          bottom: const CreaseTabBarPill(
+            labels: ['Summary', 'Squads', 'Head to Head'],
           ),
         ),
         body: SafeArea(

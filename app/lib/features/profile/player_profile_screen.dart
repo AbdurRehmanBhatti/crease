@@ -153,18 +153,8 @@ class _PlayerProfileScreenState extends State<PlayerProfileScreen> {
                 },
               ),
           ],
-          bottom: TabBar(
-            labelColor: c.inkPrimary,
-            indicatorColor: c.pitchGreen,
-            indicatorWeight: 2.5,
-            unselectedLabelColor: c.inkSecondary,
-            dividerColor: c.hairlineSubtle,
-            labelStyle: Theme.of(context).textTheme.titleSmall,
-            tabs: const [
-              Tab(text: 'Overview'),
-              Tab(text: 'Stats'),
-              Tab(text: 'Matches'),
-            ],
+          bottom: const CreaseTabBarPill(
+            labels: ['Overview', 'Stats', 'Matches'],
           ),
         ),
         body: _loading

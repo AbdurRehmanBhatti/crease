@@ -584,17 +584,21 @@ class CreaseTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        elevation: 0,
-        backgroundColor: isDark ? ext.inkPrimary : CreaseColors.inkPrimaryLight,
-        actionTextColor:
-            isDark ? CreaseColors.pitchGreen : CreaseColors.pitchGreenDark,
+        elevation: 6,
+        backgroundColor: isDark
+            ? CreaseColors.heroSurfaceDark
+            : CreaseColors.inkPrimaryLight,
+        actionTextColor: CreaseColors.heroAccentGreenDark,
+        insetPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
         contentTextStyle: GoogleFonts.plusJakartaSans(
-          color: isDark ? CreaseColors.groundDark : Colors.white,
+          color: CreaseColors.heroInkPrimaryDark,
           fontSize: 13.5,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w600,
         ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(CreaseRadius.control),
+        shape: StadiumBorder(
+          side: BorderSide(
+            color: Colors.white.withValues(alpha: isDark ? 0.12 : 0.08),
+          ),
         ),
       ),
     );

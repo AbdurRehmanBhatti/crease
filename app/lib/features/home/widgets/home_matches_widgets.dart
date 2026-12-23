@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../domain/match_summary.dart';
 import '../../../theme/crease_theme.dart';
@@ -119,57 +118,16 @@ class HomeMatchFilterRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.crease;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        child: Row(
-          children: [
-            for (final f in HomeMatchFilter.values) ...[
-              Builder(
-                builder: (chipCtx) => ChoiceChip(
-                  label: Text(_chipLabel(f)),
-                  selected: selected == f,
-                  selectedColor: c.pitchGreen,
-                  backgroundColor: c.surfaceGlass,
-                  showCheckmark: false,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-                  visualDensity: const VisualDensity(horizontal: -2, vertical: -1),
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  labelStyle: TextStyle(
-                    fontSize: 12,
-                    color: selected == f ? c.onPitchGreen : c.inkPrimary,
-                    fontWeight:
-                        selected == f ? FontWeight.w700 : FontWeight.w500,
-                  ),
-                  side: BorderSide(
-                    color: selected == f ? c.pitchGreen : c.hairline,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(CreaseRadius.control),
-                  ),
-                  onSelected: (_) {
-                    if (selected == f) return;
-                    HapticFeedback.selectionClick();
-                    onSelected(f);
-                    Scrollable.ensureVisible(
-                      chipCtx,
-                      duration: MediaQuery.disableAnimationsOf(chipCtx)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 240),
-                      curve: Curves.easeOutCubic,
-                      alignment: 0.5,
-                    );
-                  },
-                ),
-              ),
-              if (f != HomeMatchFilter.values.last) const SizedBox(width: 6),
-            ],
-          ],
-        ),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: CreaseSegmentedPill<HomeMatchFilter>(
+        compact: true,
+        selected: selected,
+        onChanged: onSelected,
+        items: [
+          for (final f in HomeMatchFilter.values)
+            (value: f, label: _chipLabel(f)),
+        ],
       ),
     );
   }

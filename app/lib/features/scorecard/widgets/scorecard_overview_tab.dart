@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../domain/match_summary.dart';
 import '../../../domain/models.dart';
 import '../../../domain/stats_engine.dart';
 import '../../../theme/crease_theme.dart';
@@ -88,6 +89,10 @@ class ScorecardOverviewTab extends StatelessWidget {
         return w != 0 ? w : a.stat.economy.compareTo(b.stat.economy);
       });
 
+    final isStaleLive =
+        MatchSummary.fromDerived(state).isStaleLive(state.config);
+    final isActiveLive = state.status == MatchStatus.live && !isStaleLive;
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
       children: [
@@ -101,7 +106,7 @@ class ScorecardOverviewTab extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  if (state.status == MatchStatus.live) ...[
+                  if (isActiveLive) ...[
                     CreaseLiveDot(size: 7, color: c.heroAccentGreen),
                     const SizedBox(width: 6),
                     Text(
@@ -110,6 +115,23 @@ class ScorecardOverviewTab extends StatelessWidget {
                             color: c.heroAccentGreen,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.7,
+                            fontSize: 10.5,
+                          ),
+                    ),
+                    const SizedBox(width: 8),
+                  ] else if (isStaleLive) ...[
+                    Icon(
+                      Icons.pause_circle_outline_rounded,
+                      size: 13.5,
+                      color: c.heroInkSecondary,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'PAUSED',
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            color: c.heroInkSecondary,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.6,
                             fontSize: 10.5,
                           ),
                     ),
@@ -184,7 +206,7 @@ class ScorecardOverviewTab extends StatelessWidget {
                 )
               else if (innings.runsNeeded != null)
                 Text(
-                  '${innings.battingTeam} need ${innings.runsNeeded} from ${innings.ballsRemaining} balls · RRR ${innings.requiredRunRate?.toStringAsFixed(1) ?? '-'}',
+                  '${innings.battingTeam} need ${innings.runsNeeded} from ${innings.ballsRemaining} ball${innings.ballsRemaining == 1 ? '' : 's'} · RRR ${innings.requiredRunRate?.toStringAsFixed(1) ?? '-'}',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: c.heroAccentGreen,
                         fontWeight: FontWeight.w600,
@@ -194,7 +216,7 @@ class ScorecardOverviewTab extends StatelessWidget {
                 Text(
                   state.config.isTestMatch || innings.oversLimit <= 0
                       ? 'CRR ${innings.currentRunRate.toStringAsFixed(2)}'
-                      : 'CRR ${innings.currentRunRate.toStringAsFixed(2)} · ${innings.ballsRemaining} balls left',
+                      : 'CRR ${innings.currentRunRate.toStringAsFixed(2)} · ${innings.ballsRemaining} ball${innings.ballsRemaining == 1 ? '' : 's'} left',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: c.heroInkSecondary,
                       ),

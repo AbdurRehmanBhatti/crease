@@ -159,53 +159,26 @@ class _LiveTabViewState extends State<LiveTabView> with WidgetsBindingObserver {
         slivers: [
           widget.headerSliver,
 
-          // Filter rail (single crisp horizontal row, edge-to-edge scroll)
+          // Gliding segmented filter pill matching CreaseBottomNav
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(
-                  children: [
-                    for (final f in _LiveFilter.values) ...[
-                      ChoiceChip(
-                        label: Text(
-                          f == _LiveFilter.matches && liveMatches.isNotEmpty
-                              ? '${f.label} (${liveMatches.length})'
-                              : (f == _LiveFilter.upcoming &&
-                                      upcomingMatches.isNotEmpty
-                                  ? '${f.label} (${upcomingMatches.length})'
-                                  : f.label),
-                        ),
-                        selected: _filter == f,
-                        selectedColor: c.pitchGreen,
-                        backgroundColor: c.surfaceGlass,
-                        showCheckmark: false,
-                        labelStyle: TextStyle(
-                          fontSize: 12.5,
-                          color: _filter == f ? c.onPitchGreen : c.inkPrimary,
-                          fontWeight:
-                              _filter == f ? FontWeight.w700 : FontWeight.w500,
-                        ),
-                        side: BorderSide(
-                          color: _filter == f ? c.pitchGreen : c.hairline,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius:
-                              BorderRadius.circular(CreaseRadius.control),
-                        ),
-                        onSelected: (_) {
-                          if (_filter == f) return;
-                          HapticFeedback.selectionClick();
-                          setState(() => _filter = f);
-                        },
-                      ),
-                      if (f != _LiveFilter.values.last)
-                        const SizedBox(width: 8),
-                    ],
-                  ],
-                ),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: CreaseSegmentedPill<_LiveFilter>(
+                compact: true,
+                selected: _filter,
+                onChanged: (f) => setState(() => _filter = f),
+                items: [
+                  for (final f in _LiveFilter.values)
+                    (
+                      value: f,
+                      label: f == _LiveFilter.matches && liveMatches.isNotEmpty
+                          ? '${f.label} (${liveMatches.length})'
+                          : (f == _LiveFilter.upcoming &&
+                                  upcomingMatches.isNotEmpty
+                              ? '${f.label} (${upcomingMatches.length})'
+                              : f.label),
+                    ),
+                ],
               ),
             ),
           ),

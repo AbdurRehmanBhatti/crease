@@ -473,26 +473,8 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
                 },
               ),
           ],
-          bottom: TabBar(
-            indicatorColor: c.pitchGreen,
-            labelColor: c.inkPrimary,
-            unselectedLabelColor: c.inkSecondary,
-            dividerColor: c.hairlineSubtle,
-            labelStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                ),
-            unselectedLabelStyle:
-                Theme.of(context).textTheme.labelLarge?.copyWith(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w500,
-                    ),
-            tabs: const [
-              Tab(text: 'Overview'),
-              Tab(text: 'Players'),
-              Tab(text: 'Matches'),
-              Tab(text: 'Stats'),
-            ],
+          bottom: const CreaseTabBarPill(
+            labels: ['Overview', 'Players', 'Matches', 'Stats'],
           ),
         ),
         body: TabBarView(

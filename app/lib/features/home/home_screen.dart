@@ -753,7 +753,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       hasScrollBody: false,
       child: Center(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(28, 8, 28, 96),
+          padding: const EdgeInsets.fromLTRB(28, 8, 28, 16),
           child: GlassSurface(
             padding: const EdgeInsets.all(24),
             child: Column(
@@ -817,7 +817,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final hasFooter = footerLabel != null;
     return [
       SliverPadding(
-        padding: EdgeInsets.fromLTRB(20, 0, 20, hasFooter ? 12 : 96),
+        padding: EdgeInsets.fromLTRB(20, 0, 20, hasFooter ? 12 : 0),
         sliver: SliverList.separated(
           itemCount: groups.length,
           separatorBuilder: (_, _) => const SizedBox(height: 16),
@@ -836,7 +836,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (hasFooter)
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
             child: SizedBox(
               width: double.infinity,
               child: OutlinedButton(
@@ -869,42 +869,71 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       );
     }
 
-    switch (effectiveFilter) {
-      case HomeMatchFilter.all:
-        if (_liveSummaries.isNotEmpty) {
-          final hasBelow =
-              _upcomingSummaries.isNotEmpty || _completedSummaries.isNotEmpty;
-          slivers.add(
-            _buildSectionHeader(
-              context,
-              title: 'In progress',
-              showJoinScorer: true,
-            ),
-          );
-          slivers.add(
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(20, 0, 20, hasBelow ? 18 : 96),
-              sliver: SliverList.separated(
-                itemCount: _liveSummaries.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (context, index) => CreaseStaggerItem(
-                  index: index,
-                  child: HomeMatchScoreCard(
-                    match: _liveSummaries[index],
-                    onTap: () => _openMatch(_liveSummaries[index].config.id),
-                    onOpenScoring: () =>
-                        _openMatch(_liveSummaries[index].config.id),
-                    onOpenScorecard: () =>
-                        _openScorecard(_liveSummaries[index].config.id),
-                    onToggleVisibility: () =>
-                        _toggleMatchVisibility(_liveSummaries[index]),
-                    onDelete: () => _confirmDeleteMatch(_liveSummaries[index]),
-                  ),
-                ),
+    final activeLive = <MatchSummaryEntry>[];
+    final pausedLive = <MatchSummaryEntry>[];
+    for (final m in _liveSummaries) {
+      if (m.summary.isStaleLive(m.config)) {
+        pausedLive.add(m);
+      } else {
+        activeLive.add(m);
+      }
+    }
+
+    void addLiveSection(
+      String title,
+      List<MatchSummaryEntry> items, {
+      required bool showJoinScorer,
+      required bool hasBelow,
+    }) {
+      if (items.isEmpty) return;
+      slivers.add(
+        _buildSectionHeader(
+          context,
+          title: title,
+          showJoinScorer: showJoinScorer,
+        ),
+      );
+      slivers.add(
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(20, 0, 20, hasBelow ? 18 : 0),
+          sliver: SliverList.separated(
+            itemCount: items.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            itemBuilder: (context, index) => CreaseStaggerItem(
+              index: index,
+              child: HomeMatchScoreCard(
+                match: items[index],
+                onTap: () => _openMatch(items[index].config.id),
+                onOpenScoring: () => _openMatch(items[index].config.id),
+                onOpenScorecard: () => _openScorecard(items[index].config.id),
+                onToggleVisibility: () => _toggleMatchVisibility(items[index]),
+                onDelete: () => _confirmDeleteMatch(items[index]),
               ),
             ),
-          );
-        }
+          ),
+        ),
+      );
+    }
+
+    switch (effectiveFilter) {
+      case HomeMatchFilter.all:
+        final hasBelowActive = pausedLive.isNotEmpty ||
+            _upcomingSummaries.isNotEmpty ||
+            _completedSummaries.isNotEmpty;
+        final hasBelowPaused =
+            _upcomingSummaries.isNotEmpty || _completedSummaries.isNotEmpty;
+        addLiveSection(
+          'In progress',
+          activeLive,
+          showJoinScorer: true,
+          hasBelow: hasBelowActive,
+        );
+        addLiveSection(
+          'Paused',
+          pausedLive,
+          showJoinScorer: activeLive.isEmpty,
+          hasBelow: hasBelowPaused,
+        );
 
         if (_upcomingSummaries.isNotEmpty) {
           final totalUpcoming = _statusCounts.upcomingCount;
@@ -927,7 +956,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 20,
                 0,
                 20,
-                isCapped ? 10 : (hasBelow ? 18 : 96),
+                isCapped ? 10 : (hasBelow ? 18 : 0),
               ),
               sliver: SliverList.separated(
                 itemCount: _upcomingSummaries.length,
@@ -956,7 +985,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     20,
                     0,
                     20,
-                    hasBelow ? 18 : 96,
+                    hasBelow ? 18 : 0,
                   ),
                   child: SizedBox(
                     width: double.infinity,
@@ -1021,35 +1050,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ),
           );
         } else {
-          slivers.add(
-            _buildSectionHeader(
-              context,
-              title: 'In progress',
-              showJoinScorer: true,
-            ),
+          addLiveSection(
+            'In progress',
+            activeLive,
+            showJoinScorer: true,
+            hasBelow: pausedLive.isNotEmpty,
           );
-          slivers.add(
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
-              sliver: SliverList.separated(
-                itemCount: _liveSummaries.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 10),
-                itemBuilder: (context, index) => CreaseStaggerItem(
-                  index: index,
-                  child: HomeMatchScoreCard(
-                    match: _liveSummaries[index],
-                    onTap: () => _openMatch(_liveSummaries[index].config.id),
-                    onOpenScoring: () =>
-                        _openMatch(_liveSummaries[index].config.id),
-                    onOpenScorecard: () =>
-                        _openScorecard(_liveSummaries[index].config.id),
-                    onToggleVisibility: () =>
-                        _toggleMatchVisibility(_liveSummaries[index]),
-                    onDelete: () => _confirmDeleteMatch(_liveSummaries[index]),
-                  ),
-                ),
-              ),
-            ),
+          addLiveSection(
+            'Paused',
+            pausedLive,
+            showJoinScorer: activeLive.isEmpty,
+            hasBelow: false,
           );
         }
         break;
@@ -1078,7 +1089,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           );
           slivers.add(
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
               sliver: SliverList.separated(
                 itemCount: _upcomingSummaries.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 10),
@@ -1162,8 +1173,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             (_navIndex == 2 && _teams.isNotEmpty) ||
             (_navIndex == 3 && _tournaments.isNotEmpty));
 
-    final bottomClearance =
-        MediaQuery.paddingOf(context).bottom + CreaseBottomNav.scrollClearance;
+    final activeLocalLive = _navIndex != 0
+        ? _liveSummaries
+            .where((m) => !m.summary.isStaleLive(m.config))
+            .firstOrNull
+        : null;
+
+    final bottomClearance = MediaQuery.paddingOf(context).bottom +
+        (showDockAction
+            ? CreaseBottomNav.scrollClearanceWithFab
+            : CreaseBottomNav.scrollClearance) +
+        (activeLocalLive != null ? 52 : 0);
 
     return Scaffold(
       backgroundColor: c.ground,
@@ -1307,31 +1327,113 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
         ),
       ),
-      bottomNavigationBar: CreaseBottomNav(
-        selectedIndex: _navIndex,
-        hasActiveLive: _publicLiveCount > 0,
-        onActionTap: showDockAction
-            ? (_navIndex == 2
-                ? _createTeam
-                : _navIndex == 3
-                    ? _createTournament
-                    : _createQuickMatch)
-            : null,
-        actionTooltip: _navIndex == 2
-            ? 'New team'
-            : _navIndex == 3
-                ? 'New tournament'
-                : 'New match',
-        onSelect: (i) {
-          if (i == _navIndex) return;
-          HapticFeedback.selectionClick();
-          setState(() => _navIndex = i);
-          if (i == 2) {
-            unawaited(_ensureAllSummariesLoaded());
-          } else if (i == 3) {
-            unawaited(_ensureTournamentMatchesLoaded());
-          }
+      floatingActionButtonLocation: const CreaseDockFabLocation(),
+      floatingActionButton: AnimatedSwitcher(
+        duration:
+            disableAnim ? Duration.zero : const Duration(milliseconds: 180),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, animation) {
+          if (disableAnim) return child;
+          return FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.92, end: 1.0).animate(animation),
+              child: child,
+            ),
+          );
         },
+        child: showDockAction
+            ? CreaseDockFab(
+                key: ValueKey('dock-fab-$_navIndex'),
+                label: _navIndex == 2
+                    ? 'Team'
+                    : _navIndex == 3
+                        ? 'Tournament'
+                        : 'Match',
+                semanticLabel: _navIndex == 2
+                    ? 'New team'
+                    : _navIndex == 3
+                        ? 'New tournament'
+                        : 'New match',
+                onTap: _navIndex == 2
+                    ? _createTeam
+                    : _navIndex == 3
+                        ? _createTournament
+                        : _createQuickMatch,
+              )
+            : const SizedBox.shrink(key: ValueKey('dock-fab-empty')),
+      ),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedSwitcher(
+            duration: disableAnim
+                ? Duration.zero
+                : const Duration(milliseconds: 220),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, anim) {
+              if (disableAnim) return child;
+              return FadeTransition(
+                opacity: anim,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, 0.25),
+                    end: Offset.zero,
+                  ).animate(anim),
+                  child: child,
+                ),
+              );
+            },
+            child: activeLocalLive != null
+                ? CreaseNowScoringPill(
+                    key: ValueKey('now-scoring-${activeLocalLive.config.id}'),
+                    teamName: activeLocalLive.teamNameForSide(
+                      activeLocalLive.summary.activeBattingSide,
+                    ),
+                    scoreText: activeLocalLive.summary.inn2Started &&
+                            activeLocalLive.summary.inn2ScoreText != null
+                        ? activeLocalLive.summary.inn2ScoreText!
+                        : activeLocalLive.summary.inn1ScoreText,
+                    oversText: activeLocalLive.summary.inn2Started &&
+                            activeLocalLive.summary.inn2OversText != null
+                        ? activeLocalLive.summary.inn2OversText!
+                        : activeLocalLive.summary.inn1OversText,
+                    onResume: () => _openMatch(activeLocalLive.config.id),
+                  )
+                : const SizedBox.shrink(key: ValueKey('now-scoring-none')),
+          ),
+          CreaseBottomNav(
+            selectedIndex: _navIndex,
+            hasActiveLive: _publicLiveCount > 0,
+            onSelect: (i) {
+              if (i == _navIndex) {
+                if (_scrollController.hasClients &&
+                    _scrollController.offset > 0) {
+                  HapticFeedback.selectionClick();
+                  if (disableAnim) {
+                    _scrollController.jumpTo(0);
+                  } else {
+                    _scrollController.animateTo(
+                      0,
+                      duration: const Duration(milliseconds: 260),
+                      curve: Curves.easeOutCubic,
+                    );
+                  }
+                }
+                return;
+              }
+              HapticFeedback.selectionClick();
+              setState(() => _navIndex = i);
+              if (i == 2) {
+                unawaited(_ensureAllSummariesLoaded());
+              } else if (i == 3) {
+                unawaited(_ensureTournamentMatchesLoaded());
+              }
+            },
+          ),
+        ],
       ),
     );
   }

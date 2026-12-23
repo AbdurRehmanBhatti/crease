@@ -598,6 +598,218 @@ class CreaseSegmentedControl<T> extends StatelessWidget {
   }
 }
 
+/// Floating-dock-style segmented pill with a gliding soft-green active capsule.
+/// Used across Live filter rail, Home match filter rail, and Scorecard tabs to
+/// echo [CreaseBottomNav]'s visual language.
+class CreaseSegmentedPill<T> extends StatelessWidget {
+  const CreaseSegmentedPill({
+    super.key,
+    required this.items,
+    required this.selected,
+    required this.onChanged,
+    this.compact = false,
+  });
+
+  final List<({T value, String label})> items;
+  final T selected;
+  final ValueChanged<T> onChanged;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.crease;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final disableAnim = MediaQuery.disableAnimationsOf(context);
+    final count = items.length;
+    final selectedIdx = items.indexWhere((e) => e.value == selected);
+    final safeIdx = selectedIdx < 0 ? 0 : selectedIdx;
+    final alignX = count <= 1 ? 0.0 : -1.0 + (2.0 * safeIdx / (count - 1));
+    final activeBg = isDark
+        ? c.pitchGreen.withValues(alpha: 0.20)
+        : c.pitchGreenSoft;
+
+    return Container(
+      height: compact ? 38 : 42,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: isDark ? c.heroSurface : c.surfaceGlass,
+        borderRadius: BorderRadius.circular(CreaseRadius.pill),
+        border: Border.all(color: c.hairline, width: 1),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Stack(
+          children: [
+            if (count > 0)
+              Positioned.fill(
+                child: AnimatedAlign(
+                  duration: disableAnim
+                      ? Duration.zero
+                      : const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  alignment: AlignmentDirectional(alignX, 0),
+                  child: FractionallySizedBox(
+                    widthFactor: 1 / count,
+                    heightFactor: 1,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: activeBg,
+                        borderRadius: BorderRadius.circular(CreaseRadius.pill),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            Row(
+              children: [
+                for (final item in items)
+                  Expanded(
+                    child: Semantics(
+                      button: true,
+                      selected: selected == item.value,
+                      excludeSemantics: true,
+                      label: item.label,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(CreaseRadius.pill),
+                        onTap: () {
+                          if (item.value != selected) {
+                            HapticFeedback.selectionClick();
+                            onChanged(item.value);
+                          }
+                        },
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: AnimatedDefaultTextStyle(
+                              duration: disableAnim
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 160),
+                              style: Theme.of(context)
+                                      .textTheme
+                                      .labelMedium
+                                      ?.copyWith(
+                                        fontSize: compact ? 11.5 : 12,
+                                        letterSpacing: -0.1,
+                                        color: selected == item.value
+                                            ? c.pitchGreen
+                                            : c.inkSecondary,
+                                        fontWeight: selected == item.value
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                      ) ??
+                                  const TextStyle(fontSize: 12),
+                              child: Text(
+                                item.label,
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// `PreferredSizeWidget` wrapper around [CreaseSegmentedPill] that binds
+/// directly to the nearest [DefaultTabController] (or explicit [controller])
+/// so any `AppBar.bottom` gets the gliding pill tab bar with zero boilerplate.
+class CreaseTabBarPill extends StatelessWidget implements PreferredSizeWidget {
+  const CreaseTabBarPill({
+    super.key,
+    required this.labels,
+    this.controller,
+  });
+
+  final List<String> labels;
+  final TabController? controller;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(56);
+
+  @override
+  Widget build(BuildContext context) {
+    final tabController = controller ?? DefaultTabController.maybeOf(context);
+    if (tabController == null) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+      child: ListenableBuilder(
+        listenable: tabController,
+        builder: (context, _) {
+          final current = tabController.index.clamp(0, labels.length - 1);
+          return CreaseSegmentedPill<int>(
+            selected: current,
+            onChanged: (idx) {
+              if (idx != tabController.index) {
+                tabController.animateTo(idx);
+              }
+            },
+            items: [
+              for (var i = 0; i < labels.length; i++)
+                (value: i, label: labels[i]),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Displays a sleek floating obsidian pill toast with a status icon and optional
+/// inline action button.
+void showCreaseToast(
+  BuildContext context,
+  String message, {
+  IconData icon = Icons.check_circle_rounded,
+  bool isError = false,
+  String? actionLabel,
+  VoidCallback? onAction,
+  Duration duration = const Duration(seconds: 3),
+}) {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        duration: duration,
+        content: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isError ? Icons.error_outline_rounded : icon,
+              size: 18,
+              color: isError
+                  ? CreaseColors.wicketRedDark
+                  : CreaseColors.heroAccentGreenDark,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+        action: (actionLabel != null && onAction != null)
+            ? SnackBarAction(label: actionLabel, onPressed: onAction)
+            : null,
+      ),
+    );
+}
+
 /// Standard modal sheet header with drag pill + title + close button + optional subtitle.
 class CreaseSheetHeader extends StatelessWidget {
   const CreaseSheetHeader({

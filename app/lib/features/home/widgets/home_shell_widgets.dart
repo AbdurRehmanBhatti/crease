@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
 import '../../../domain/user_profile.dart';
@@ -172,28 +170,26 @@ class HomeHeaderSliver extends StatelessWidget {
   }
 }
 
-/// Floating pill navigation dock (One UI / iOS style) for switching between
-/// Matches, Live, Teams, and Tournaments, paired with an optional detached
-/// circular primary action button (`+`).
+/// Solid, GPU-light floating pill navigation dock for switching between
+/// Matches, Live, Teams, and Tournaments.
 class CreaseBottomNav extends StatelessWidget {
   const CreaseBottomNav({
     super.key,
     required this.selectedIndex,
     required this.hasActiveLive,
     required this.onSelect,
-    this.onActionTap,
-    this.actionTooltip,
   });
 
-  /// Total vertical clearance needed by scrollable bodies above the bottom
-  /// safe-area inset so the last card never hides behind the floating dock.
+  /// Vertical clearance needed by scrollable bodies above the bottom
+  /// safe-area inset when only the floating pill dock is shown (e.g. Live tab).
   static const double scrollClearance = 96;
+
+  /// Vertical clearance needed when [CreaseDockFab] floats above the dock.
+  static const double scrollClearanceWithFab = 140;
 
   final int selectedIndex;
   final bool hasActiveLive;
   final ValueChanged<int> onSelect;
-  final VoidCallback? onActionTap;
-  final String? actionTooltip;
 
   static const _items = [
     (
@@ -218,8 +214,8 @@ class CreaseBottomNav extends StatelessWidget {
     ),
   ];
 
-  static const double _dockHeight = 64;
-  static const double _pillInset = 5;
+  static const double _dockHeight = 60;
+  static const double _pillInset = 4;
 
   @override
   Widget build(BuildContext context) {
@@ -227,246 +223,396 @@ class CreaseBottomNav extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final animDuration =
-        disableAnimations ? Duration.zero : const Duration(milliseconds: 240);
+        disableAnimations ? Duration.zero : const Duration(milliseconds: 220);
 
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     final clampedIndex = selectedIndex.clamp(0, _items.length - 1);
     final indicatorX = -1.0 + (2.0 * clampedIndex) / (_items.length - 1);
 
-    final pillBg = isDark
-        ? const Color(0xFF1A2026).withValues(alpha: 0.88)
-        : Colors.white.withValues(alpha: 0.90);
-    final pillBorder = isDark
-        ? Colors.white.withValues(alpha: 0.10)
-        : c.hairline.withValues(alpha: 0.90);
+    // Solid theme-tokenized surfaces per DESIGN.md (zero BackdropFilter GPU pass)
+    final pillBg = isDark ? c.heroSurface : c.surfaceGlass;
+    final pillBorder = c.hairline;
     final activePillBg = isDark
         ? c.pitchGreen.withValues(alpha: 0.18)
         : c.pitchGreenSoft;
 
-    return SafeArea(
-      top: false,
-      minimum: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-        child: Row(
-          children: [
-            Expanded(
-              child: Container(
-                height: _dockHeight,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(CreaseRadius.pill),
-                  boxShadow: [
-                    BoxShadow(
-                      color: isDark
-                          ? Colors.black.withValues(alpha: 0.46)
-                          : const Color(0xFF101315).withValues(alpha: 0.10),
-                      blurRadius: 26,
-                      offset: const Offset(0, 10),
-                      spreadRadius: -4,
-                    ),
-                    BoxShadow(
-                      color: isDark
-                          ? Colors.black.withValues(alpha: 0.22)
-                          : const Color(0xFF101315).withValues(alpha: 0.05),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(CreaseRadius.pill),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: pillBg,
-                        borderRadius: BorderRadius.circular(CreaseRadius.pill),
-                        border: Border.all(color: pillBorder, width: 1),
+    final clampedTextScaler = MediaQuery.textScalerOf(context).clamp(
+      minScaleFactor: 1.0,
+      maxScaleFactor: 1.25,
+    );
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 4, 16, bottomInset + 10),
+      child: MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: clampedTextScaler),
+        child: Container(
+          height: _dockHeight,
+          decoration: BoxDecoration(
+            color: pillBg,
+            borderRadius: BorderRadius.circular(CreaseRadius.pill),
+            border: Border.all(color: pillBorder, width: 1),
+            boxShadow: [
+              BoxShadow(
+                color: isDark
+                    ? Colors.black.withValues(alpha: 0.42)
+                    : const Color(0xFF101315).withValues(alpha: 0.09),
+                blurRadius: 20,
+                offset: const Offset(0, 8),
+                spreadRadius: -4,
+              ),
+              BoxShadow(
+                color: isDark
+                    ? Colors.black.withValues(alpha: 0.20)
+                    : const Color(0xFF101315).withValues(alpha: 0.04),
+                blurRadius: 4,
+                offset: const Offset(0, 1),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(CreaseRadius.pill),
+            child: Material(
+              type: MaterialType.transparency,
+              child: Padding(
+                padding: const EdgeInsets.all(_pillInset),
+                child: Stack(
+                  children: [
+                    // Gliding active-tab capsule
+                    Positioned.fill(
+                      child: AnimatedAlign(
+                        duration: animDuration,
+                        curve: Curves.easeOutCubic,
+                        alignment: AlignmentDirectional(indicatorX, 0),
+                        child: FractionallySizedBox(
+                          widthFactor: 1 / _items.length,
+                          heightFactor: 1,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: activePillBg,
+                              borderRadius: BorderRadius.circular(
+                                CreaseRadius.pill,
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                      child: Material(
-                        type: MaterialType.transparency,
-                        child: Padding(
-                          padding: const EdgeInsets.all(_pillInset),
-                          child: Stack(
-                            children: [
-                              // Gliding active-tab capsule
-                              Positioned.fill(
-                                child: AnimatedAlign(
-                                  duration: animDuration,
-                                  curve: Curves.easeOutCubic,
-                                  alignment: AlignmentDirectional(indicatorX, 0),
-                                  child: FractionallySizedBox(
-                                    widthFactor: 1 / _items.length,
-                                    heightFactor: 1,
-                                    child: DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: activePillBg,
-                                        borderRadius: BorderRadius.circular(
-                                          CreaseRadius.pill,
-                                        ),
+                    ),
+                    // Tab items
+                    Row(
+                      children: [
+                        for (var i = 0; i < _items.length; i++)
+                          Expanded(
+                            child: Semantics(
+                              button: true,
+                              selected: clampedIndex == i,
+                              excludeSemantics: true,
+                              label: i == 1 && hasActiveLive
+                                  ? '${_items[i].label}, active matches'
+                                  : _items[i].label,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(
+                                  CreaseRadius.pill,
+                                ),
+                                onTap: () => onSelect(i),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 2,
+                                  ),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Stack(
+                                        clipBehavior: Clip.none,
+                                        children: [
+                                          AnimatedScale(
+                                            duration: animDuration,
+                                            curve: Curves.easeOutCubic,
+                                            scale: clampedIndex == i
+                                                ? 1.06
+                                                : 1.0,
+                                            child: Icon(
+                                              clampedIndex == i
+                                                  ? _items[i].activeIcon
+                                                  : _items[i].icon,
+                                              size: 21,
+                                              color: clampedIndex == i
+                                                  ? c.pitchGreen
+                                                  : c.inkSecondary,
+                                            ),
+                                          ),
+                                          if (i == 1 &&
+                                              hasActiveLive &&
+                                              clampedIndex != 1)
+                                            PositionedDirectional(
+                                              end: -3,
+                                              top: -2,
+                                              child: Container(
+                                                width: 8,
+                                                height: 8,
+                                                decoration: BoxDecoration(
+                                                  color: c.pitchGreen,
+                                                  shape: BoxShape.circle,
+                                                  border: Border.all(
+                                                    color: pillBg,
+                                                    width: 1.5,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                        ],
                                       ),
-                                    ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        _items[i].label,
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelMedium
+                                            ?.copyWith(
+                                              fontSize: 11,
+                                              height: 1.15,
+                                              letterSpacing: -0.1,
+                                              color: clampedIndex == i
+                                                  ? c.pitchGreen
+                                                  : c.inkSecondary,
+                                              fontWeight: clampedIndex == i
+                                                  ? FontWeight.w700
+                                                  : FontWeight.w500,
+                                            ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
-                              // Tab items
-                              Row(
-                                children: [
-                                  for (var i = 0; i < _items.length; i++)
-                                    Expanded(
-                                      child: Semantics(
-                                        button: true,
-                                        selected: clampedIndex == i,
-                                        label: _items[i].label,
-                                        child: InkWell(
-                                          borderRadius: BorderRadius.circular(
-                                            CreaseRadius.pill,
-                                          ),
-                                          onTap: () => onSelect(i),
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 2,
-                                            ),
-                                            child: Column(
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment.center,
-                                              children: [
-                                                Stack(
-                                                  clipBehavior: Clip.none,
-                                                  children: [
-                                                    AnimatedScale(
-                                                      duration: animDuration,
-                                                      curve: Curves.easeOutCubic,
-                                                      scale: clampedIndex == i
-                                                          ? 1.06
-                                                          : 1.0,
-                                                      child: Icon(
-                                                        clampedIndex == i
-                                                            ? _items[i]
-                                                                .activeIcon
-                                                            : _items[i].icon,
-                                                        size: 21,
-                                                        color: clampedIndex == i
-                                                            ? c.pitchGreen
-                                                            : c.inkSecondary,
-                                                      ),
-                                                    ),
-                                                    if (i == 1 &&
-                                                        hasActiveLive &&
-                                                        clampedIndex != 1)
-                                                      Positioned(
-                                                        right: -3,
-                                                        top: -2,
-                                                        child: Container(
-                                                          width: 8,
-                                                          height: 8,
-                                                          decoration:
-                                                              BoxDecoration(
-                                                            color: c.pitchGreen,
-                                                            shape:
-                                                                BoxShape.circle,
-                                                            border: Border.all(
-                                                              color: isDark
-                                                                  ? const Color(
-                                                                      0xFF1A2026,
-                                                                    )
-                                                                  : Colors
-                                                                      .white,
-                                                              width: 1.5,
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ),
-                                                  ],
-                                                ),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  _items[i].label,
-                                                  maxLines: 1,
-                                                  softWrap: false,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: Theme.of(context)
-                                                      .textTheme
-                                                      .labelMedium
-                                                      ?.copyWith(
-                                                        fontSize: 10.5,
-                                                        height: 1.15,
-                                                        color: clampedIndex == i
-                                                            ? c.pitchGreen
-                                                            : c.inkSecondary,
-                                                        fontWeight:
-                                                            clampedIndex == i
-                                                                ? FontWeight
-                                                                    .w700
-                                                                : FontWeight
-                                                                    .w500,
-                                                      ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ],
+                            ),
                           ),
-                        ),
-                      ),
+                      ],
                     ),
-                  ),
+                  ],
                 ),
               ),
             ),
-            AnimatedSize(
-              duration: animDuration,
-              curve: Curves.easeOutCubic,
-              child: onActionTap == null
-                  ? const SizedBox.shrink()
-                  : Padding(
-                      padding: const EdgeInsetsDirectional.only(start: 10),
-                      child: Tooltip(
-                        message: actionTooltip ?? 'Create',
-                        child: Semantics(
-                          button: true,
-                          label: actionTooltip ?? 'Create',
-                          child: CreasePressable(
-                            onTap: onActionTap,
-                            borderRadius: BorderRadius.circular(
-                              CreaseRadius.pill,
-                            ),
-                            scale: 0.92,
-                            child: Container(
-                              width: _dockHeight,
-                              height: _dockHeight,
-                              decoration: BoxDecoration(
-                                color: c.pitchGreen,
-                                shape: BoxShape.circle,
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: c.pitchGreen.withValues(
-                                      alpha: isDark ? 0.36 : 0.32,
-                                    ),
-                                    blurRadius: 20,
-                                    offset: const Offset(0, 8),
-                                    spreadRadius: -3,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Positions [CreaseDockFab] cleanly 14dp above the floating pill dock
+/// (tighter than Material's default 16dp + scrim padding) with exact hit-testing.
+class CreaseDockFabLocation extends StandardFabLocation
+    with FabEndOffsetX, FabFloatOffsetY {
+  const CreaseDockFabLocation();
+
+  @override
+  double getOffsetY(
+    ScaffoldPrelayoutGeometry scaffoldGeometry,
+    double adjustment,
+  ) {
+    return super.getOffsetY(scaffoldGeometry, adjustment) + 6;
+  }
+}
+
+/// Compact labeled primary action pill floated above [CreaseBottomNav] so the
+/// navigation dock stays spatially locked across tabs and the action is always
+/// self-describing (`New match`, `New team`, `New tournament`).
+class CreaseDockFab extends StatelessWidget {
+  const CreaseDockFab({
+    super.key,
+    required this.label,
+    required this.semanticLabel,
+    required this.onTap,
+  });
+
+  final String label;
+  final String semanticLabel;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.crease;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Semantics(
+      button: true,
+      excludeSemantics: true,
+      label: semanticLabel,
+      child: CreasePressable(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(CreaseRadius.pill),
+        scale: 0.94,
+        child: Container(
+          height: 48,
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 18, 0),
+          decoration: BoxDecoration(
+            color: c.pitchGreen,
+            borderRadius: BorderRadius.circular(CreaseRadius.pill),
+            boxShadow: [
+              BoxShadow(
+                color: c.pitchGreen.withValues(alpha: isDark ? 0.34 : 0.28),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+                spreadRadius: -3,
+              ),
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.30 : 0.10),
+                blurRadius: 6,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.add_rounded,
+                size: 20,
+                color: c.onPitchGreen,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.1,
+                      color: c.onPitchGreen,
+                    ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Floating obsidian "Now Scoring" mini-pill shown above [CreaseBottomNav]
+/// whenever an actively live local match is running while the user browses
+/// Live, Teams, or Tournaments.
+class CreaseNowScoringPill extends StatelessWidget {
+  const CreaseNowScoringPill({
+    super.key,
+    required this.teamName,
+    required this.scoreText,
+    required this.oversText,
+    required this.onResume,
+  });
+
+  final String teamName;
+  final String scoreText;
+  final String oversText;
+  final VoidCallback onResume;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.crease;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+      child: Semantics(
+        button: true,
+        label: 'Resume scoring $teamName $scoreText in $oversText overs',
+        excludeSemantics: true,
+        child: CreasePressable(
+          onTap: onResume,
+          borderRadius: BorderRadius.circular(CreaseRadius.pill),
+          scale: 0.97,
+          child: Container(
+            height: 46,
+            padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 6, 0),
+            decoration: BoxDecoration(
+              color: c.heroSurface,
+              borderRadius: BorderRadius.circular(CreaseRadius.pill),
+              border: Border.all(
+                color: c.heroHairline,
+                width: 1,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.24),
+                  blurRadius: 16,
+                  offset: const Offset(0, 6),
+                  spreadRadius: -3,
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                CreaseLiveDot(size: 7, color: c.heroAccentGreen),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          teamName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.labelLarge?.copyWith(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: c.heroInkPrimary,
                                   ),
-                                ],
-                              ),
-                              alignment: Alignment.center,
-                              child: Icon(
-                                Icons.add_rounded,
-                                size: 28,
-                                color: c.onPitchGreen,
-                              ),
-                            ),
-                          ),
                         ),
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      Text(
+                        scoreText,
+                        style: creaseNumeralStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: c.heroInkPrimary,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        '($oversText)',
+                        style: creaseNumeralStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: c.heroInkSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  height: 34,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: c.pitchGreen,
+                    borderRadius: BorderRadius.circular(CreaseRadius.pill),
+                  ),
+                  alignment: Alignment.center,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Resume',
+                        style:
+                            Theme.of(context).textTheme.labelMedium?.copyWith(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: c.onPitchGreen,
+                                ),
+                      ),
+                      const SizedBox(width: 3),
+                      Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 14,
+                        color: c.onPitchGreen,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

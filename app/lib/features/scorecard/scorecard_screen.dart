@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../data/local_event_store.dart';
 import '../../domain/cricket_engine.dart';
 import '../../domain/match_insights.dart';
+import '../../domain/match_summary.dart';
 import '../../domain/models.dart';
 import '../../theme/crease_theme.dart';
 import '../../widgets/crease_ui.dart';
@@ -30,7 +31,10 @@ class ScorecardScreen extends StatefulWidget {
   State<ScorecardScreen> createState() => _ScorecardScreenState();
 }
 
-class _ScorecardScreenState extends State<ScorecardScreen> {
+class _ScorecardScreenState extends State<ScorecardScreen>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabController;
+  int _tabIndex = 0;
   DerivedMatchState? _state;
   MatchConfig? _remoteConfig;
   List<BallEvent> _remoteEvents = [];
@@ -52,11 +56,18 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
   @override
   void initState() {
     super.initState();
+    _tabController = TabController(length: 4, vsync: this);
+    _tabController.addListener(() {
+      if (_tabController.index != _tabIndex && mounted) {
+        setState(() => _tabIndex = _tabController.index);
+      }
+    });
     _load();
   }
 
   @override
   void dispose() {
+    _tabController.dispose();
     final channel = _realtimeChannel;
     if (channel != null) {
       try {
@@ -750,8 +761,9 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
     // Fire-and-forget cloud sync for signed-in accounts
     LocalEventStore.instance.syncPendingToSupabase(widget.matchId);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Ball updated. Scorecard recalculated.')),
+    showCreaseToast(
+      context,
+      'Ball updated. Scorecard recalculated.',
     );
   }
 
@@ -838,106 +850,155 @@ class _ScorecardScreenState extends State<ScorecardScreen> {
     final hasBothInnings = playedInnings.length > 1;
     final shownInnings = state.inningsByNumber(_selectedInnings);
 
-    return DefaultTabController(
-      length: 4,
-      child: Scaffold(
-        backgroundColor: c.ground,
-        appBar: AppBar(
-          title: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Match Center'),
-              if (_isRemoteLive && state.resultSummary == null) ...[
-                const SizedBox(width: 8),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: c.pitchGreenSoft,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const CreaseLiveDot(size: 6),
-                      const SizedBox(width: 5),
-                      Text(
-                        'Live',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: c.pitchGreen,
-                        ),
-                      ),
-                    ],
+    final activeInn = state.activeInnings;
+    final isStaleLive =
+        MatchSummary.fromDerived(state).isStaleLive(state.config);
+    final isLiveMatch = state.status == MatchStatus.live && !isStaleLive;
+    final crr = activeInn.legalBalls > 0
+        ? (activeInn.totalRuns * 6.0 / activeInn.legalBalls).toStringAsFixed(2)
+        : null;
+
+    return Scaffold(
+      backgroundColor: c.ground,
+      appBar: AppBar(
+        backgroundColor: c.heroSurface,
+        foregroundColor: c.heroInkPrimary,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        titleSpacing: 0,
+        title: Row(
+          children: [
+            if (isLiveMatch) ...[
+              CreaseLiveDot(size: 7, color: c.heroAccentGreen),
+              const SizedBox(width: 8),
+            ] else if (isStaleLive) ...[
+              Icon(
+                Icons.pause_circle_outline_rounded,
+                size: 14,
+                color: c.heroInkSecondary,
+              ),
+              const SizedBox(width: 6),
+            ],
+            Flexible(
+              child: Text(
+                activeInn.battingTeam,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      color: c.heroInkPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              activeInn.scoreText,
+              style: creaseNumeralStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: c.heroInkPrimary,
+              ),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              '(${activeInn.oversText})',
+              style: creaseNumeralStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: c.heroInkSecondary,
+              ),
+            ),
+            if (crr != null && isLiveMatch) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: c.heroAccentGreen.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  'CRR $crr',
+                  style: creaseNumeralStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: c.heroAccentGreen,
                   ),
                 ),
-              ],
+              ),
             ],
-          ),
-          actions: [
-            IconButton(
-              tooltip: 'Share match summary & live link',
-              icon: const Icon(Icons.share_rounded),
-              onPressed: () => _shareFullScorecard(state),
-            ),
           ],
-          bottom: TabBar(
-            labelColor: c.inkPrimary,
-            indicatorColor: c.pitchGreen,
-            indicatorWeight: 2.5,
-            unselectedLabelColor: c.inkSecondary,
-            dividerColor: c.hairlineSubtle,
-            labelStyle: Theme.of(context).textTheme.titleSmall,
-            labelPadding: const EdgeInsets.symmetric(horizontal: 6),
-            tabs: const [
-              Tab(text: 'Overview'),
-              Tab(text: 'Scorecard'),
-              Tab(text: 'Charts'),
-              Tab(text: 'Overs'),
-            ],
-          ),
         ),
-        body: SafeArea(
-          top: false,
-          child: TabBarView(
+        actions: [
+          IconButton(
+            tooltip: 'Share match summary & live link',
+            icon: Icon(Icons.share_rounded, color: c.heroInkPrimary),
+            onPressed: () => _shareFullScorecard(state),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        top: false,
+        child: Column(
           children: [
-            ScorecardOverviewTab(state: state, innings: shownInnings),
-            ScorecardInningsTab(
-              state: state,
-              innings: shownInnings,
-              hasBothInnings: hasBothInnings,
-              selectedInnings: _selectedInnings,
-              onSelectInnings: (v) => setState(() {
-                _userPickedInnings = true;
-                _selectedInnings = v;
-              }),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+              child: CreaseSegmentedPill<int>(
+                selected: _tabIndex,
+                onChanged: (idx) {
+                  _tabController.animateTo(idx);
+                  setState(() => _tabIndex = idx);
+                },
+                items: const [
+                  (value: 0, label: 'Overview'),
+                  (value: 1, label: 'Scorecard'),
+                  (value: 2, label: 'Charts'),
+                  (value: 3, label: 'Overs'),
+                ],
+              ),
             ),
-            ScorecardChartsTab(
-              state: state,
-              innings: shownInnings,
-              hasBothInnings: hasBothInnings,
-              selectedInnings: _selectedInnings,
-              onSelectInnings: (v) => setState(() {
-                _userPickedInnings = true;
-                _selectedInnings = v;
-              }),
-            ),
-            ScorecardOversTab(
-              state: state,
-              innings: shownInnings,
-              hasBothInnings: hasBothInnings,
-              selectedInnings: _selectedInnings,
-              onSelectInnings: (v) => setState(() {
-                _userPickedInnings = true;
-                _selectedInnings = v;
-              }),
-              onEditBall: !_isRemoteLive
-                  ? (ball) => _editBallFromOvers(state, ball)
-                  : null,
+            Expanded(
+              child: TabBarView(
+                controller: _tabController,
+                children: [
+                  ScorecardOverviewTab(state: state, innings: shownInnings),
+                  ScorecardInningsTab(
+                    state: state,
+                    innings: shownInnings,
+                    hasBothInnings: hasBothInnings,
+                    selectedInnings: _selectedInnings,
+                    onSelectInnings: (v) => setState(() {
+                      _userPickedInnings = true;
+                      _selectedInnings = v;
+                    }),
+                  ),
+                  ScorecardChartsTab(
+                    state: state,
+                    innings: shownInnings,
+                    hasBothInnings: hasBothInnings,
+                    selectedInnings: _selectedInnings,
+                    onSelectInnings: (v) => setState(() {
+                      _userPickedInnings = true;
+                      _selectedInnings = v;
+                    }),
+                  ),
+                  ScorecardOversTab(
+                    state: state,
+                    innings: shownInnings,
+                    hasBothInnings: hasBothInnings,
+                    selectedInnings: _selectedInnings,
+                    onSelectInnings: (v) => setState(() {
+                      _userPickedInnings = true;
+                      _selectedInnings = v;
+                    }),
+                    onEditBall: !_isRemoteLive
+                        ? (ball) => _editBallFromOvers(state, ball)
+                        : null,
+                  ),
+                ],
+              ),
             ),
           ],
-        ),
         ),
       ),
     );

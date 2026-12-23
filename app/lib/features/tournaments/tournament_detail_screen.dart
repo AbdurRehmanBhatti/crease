@@ -1056,18 +1056,14 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
     final tournamentMvp = _cachedMvp;
     final isPureKnockout = t.structure == TournamentStructure.knockout;
 
-    final tabs = isPureKnockout
-        ? const [Tab(text: 'Bracket'), Tab(text: 'Teams')]
-        : const [
-            Tab(text: 'Standings'),
-            Tab(text: 'Fixtures'),
-            Tab(text: 'Teams'),
-          ];
-    final teamsTabIndex = tabs.length - 1;
+    final tabLabels = isPureKnockout
+        ? const ['Bracket', 'Teams']
+        : const ['Standings', 'Fixtures', 'Teams'];
+    final teamsTabIndex = tabLabels.length - 1;
 
     return DefaultTabController(
       key: ValueKey('tabs-${t.id}'),
-      length: tabs.length,
+      length: tabLabels.length,
       initialIndex: t.teams.length < 2 ? teamsTabIndex : 0,
       child: Builder(
         builder: (tabCtx) {
@@ -1131,14 +1127,9 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                     ],
                   ),
               ],
-              bottom: TabBar(
-                labelColor: c.inkPrimary,
-                indicatorColor: c.pitchGreen,
-                indicatorWeight: 2.5,
-                unselectedLabelColor: c.inkSecondary,
-                dividerColor: c.hairlineSubtle,
-                labelStyle: Theme.of(context).textTheme.titleSmall,
-                tabs: tabs,
+              bottom: CreaseTabBarPill(
+                labels: tabLabels,
+                controller: tabController,
               ),
             ),
             floatingActionButton: _readOnly

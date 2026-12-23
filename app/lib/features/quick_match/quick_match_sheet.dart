@@ -905,22 +905,54 @@ class _NewMatchScreenState extends State<NewMatchScreen> {
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: c.surfaceSheet,
-          border: Border(top: BorderSide(color: c.hairlineSubtle)),
+          border: Border(top: BorderSide(color: c.hairline)),
         ),
         child: SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(52),
-              ),
-              onPressed: canStart ? _start : null,
-              child: Text(
-                !canStart
-                    ? 'Select both teams to continue'
-                    : (_isScheduleMode ? 'Schedule match' : 'Start scoring'),
-              ),
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (canStart) ...[
+                  Text(
+                    '${_isTestMatch ? 'Test match' : '$_resolvedOvers overs'} · $_playersPerSide players · ${_teamA!.trim()} vs ${_teamB!.trim()}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: c.inkSecondary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(50),
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: canStart ? _start : null,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        !canStart
+                            ? 'Select both teams to continue'
+                            : (_isScheduleMode
+                                ? 'Schedule match'
+                                : 'Start scoring'),
+                      ),
+                      if (canStart) ...[
+                        const SizedBox(width: 6),
+                        const Icon(Icons.arrow_forward_rounded, size: 18),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ),

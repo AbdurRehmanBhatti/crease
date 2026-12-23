@@ -1157,9 +1157,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
     final disableAnim = MediaQuery.disableAnimationsOf(context);
 
+    final showDockAction = !_loading &&
+        ((_navIndex == 0 && hasAnyMatches) ||
+            (_navIndex == 2 && _teams.isNotEmpty) ||
+            (_navIndex == 3 && _tournaments.isNotEmpty));
+
+    final bottomClearance =
+        MediaQuery.paddingOf(context).bottom + CreaseBottomNav.scrollClearance;
+
     return Scaffold(
       backgroundColor: c.ground,
+      extendBody: true,
       body: SafeArea(
+        bottom: false,
         child: AnimatedSwitcher(
           duration:
               disableAnim ? Duration.zero : const Duration(milliseconds: 190),
@@ -1214,7 +1224,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     hasScrollBody: false,
                     child: Center(
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 28),
+                        padding: EdgeInsets.fromLTRB(
+                          28,
+                          0,
+                          28,
+                          bottomClearance * 0.75,
+                        ),
                         child: GlassSurface(
                           padding: const EdgeInsets.all(24),
                           child: Column(
@@ -1284,38 +1299,29 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     _refreshTournament(t.id);
                   },
                 ),
+              if (!(_navIndex == 0 && !_loading && !hasAnyMatches))
+                SliverToBoxAdapter(child: SizedBox(height: bottomClearance)),
             ],
           ),
         ),
         ),
         ),
       ),
-      floatingActionButton: (!_loading &&
-              ((_navIndex == 0 && hasAnyMatches) ||
-                  (_navIndex == 2 && _teams.isNotEmpty) ||
-                  (_navIndex == 3 && _tournaments.isNotEmpty)))
-          ? FloatingActionButton.extended(
-              backgroundColor: c.pitchGreen,
-              foregroundColor: c.onPitchGreen,
-              elevation: 2,
-              onPressed: _navIndex == 2
-                  ? _createTeam
-                  : _navIndex == 3
-                      ? _createTournament
-                      : _createQuickMatch,
-              icon: const Icon(Icons.add_rounded, size: 20),
-              label: Text(
-                _navIndex == 2
-                    ? 'New team'
-                    : _navIndex == 3
-                        ? 'New tournament'
-                        : 'New match',
-              ),
-            )
-          : null,
       bottomNavigationBar: CreaseBottomNav(
         selectedIndex: _navIndex,
         hasActiveLive: _publicLiveCount > 0,
+        onActionTap: showDockAction
+            ? (_navIndex == 2
+                ? _createTeam
+                : _navIndex == 3
+                    ? _createTournament
+                    : _createQuickMatch)
+            : null,
+        actionTooltip: _navIndex == 2
+            ? 'New team'
+            : _navIndex == 3
+                ? 'New tournament'
+                : 'New match',
         onSelect: (i) {
           if (i == _navIndex) return;
           HapticFeedback.selectionClick();

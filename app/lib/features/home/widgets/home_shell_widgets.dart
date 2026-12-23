@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 
 import '../../../domain/user_profile.dart';
@@ -170,19 +172,28 @@ class HomeHeaderSliver extends StatelessWidget {
   }
 }
 
-/// Bottom navigation bar for switching between Matches, Live, Teams, and
-/// Tournaments.
+/// Floating pill navigation dock (One UI / iOS style) for switching between
+/// Matches, Live, Teams, and Tournaments, paired with an optional detached
+/// circular primary action button (`+`).
 class CreaseBottomNav extends StatelessWidget {
   const CreaseBottomNav({
     super.key,
     required this.selectedIndex,
     required this.hasActiveLive,
     required this.onSelect,
+    this.onActionTap,
+    this.actionTooltip,
   });
+
+  /// Total vertical clearance needed by scrollable bodies above the bottom
+  /// safe-area inset so the last card never hides behind the floating dock.
+  static const double scrollClearance = 96;
 
   final int selectedIndex;
   final bool hasActiveLive;
   final ValueChanged<int> onSelect;
+  final VoidCallback? onActionTap;
+  final String? actionTooltip;
 
   static const _items = [
     (
@@ -207,99 +218,255 @@ class CreaseBottomNav extends StatelessWidget {
     ),
   ];
 
+  static const double _dockHeight = 64;
+  static const double _pillInset = 5;
+
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: c.surfaceSheet,
-        border: Border(top: BorderSide(color: c.hairlineSubtle, width: 1)),
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 62,
-            child: Row(
-              children: [
-                for (var i = 0; i < _items.length; i++)
-                  Expanded(
-                    child: InkWell(
-                      onTap: () => onSelect(i),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          AnimatedContainer(
-                            duration: disableAnimations
-                                ? Duration.zero
-                                : const Duration(milliseconds: 160),
-                            curve: Curves.easeOutCubic,
-                            width: selectedIndex == i ? 20 : 0,
-                            height: 2.5,
-                            margin: const EdgeInsets.only(bottom: 5),
-                            decoration: BoxDecoration(
-                              color: c.pitchGreen,
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                          Stack(
-                            clipBehavior: Clip.none,
+    final animDuration =
+        disableAnimations ? Duration.zero : const Duration(milliseconds: 240);
+
+    final clampedIndex = selectedIndex.clamp(0, _items.length - 1);
+    final indicatorX = -1.0 + (2.0 * clampedIndex) / (_items.length - 1);
+
+    final pillBg = isDark
+        ? const Color(0xFF1A2026).withValues(alpha: 0.88)
+        : Colors.white.withValues(alpha: 0.90);
+    final pillBorder = isDark
+        ? Colors.white.withValues(alpha: 0.10)
+        : c.hairline.withValues(alpha: 0.90);
+    final activePillBg = isDark
+        ? c.pitchGreen.withValues(alpha: 0.18)
+        : c.pitchGreenSoft;
+
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+        child: Row(
+          children: [
+            Expanded(
+              child: Container(
+                height: _dockHeight,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(CreaseRadius.pill),
+                  boxShadow: [
+                    BoxShadow(
+                      color: isDark
+                          ? Colors.black.withValues(alpha: 0.46)
+                          : const Color(0xFF101315).withValues(alpha: 0.10),
+                      blurRadius: 26,
+                      offset: const Offset(0, 10),
+                      spreadRadius: -4,
+                    ),
+                    BoxShadow(
+                      color: isDark
+                          ? Colors.black.withValues(alpha: 0.22)
+                          : const Color(0xFF101315).withValues(alpha: 0.05),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(CreaseRadius.pill),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: pillBg,
+                        borderRadius: BorderRadius.circular(CreaseRadius.pill),
+                        border: Border.all(color: pillBorder, width: 1),
+                      ),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: Padding(
+                          padding: const EdgeInsets.all(_pillInset),
+                          child: Stack(
                             children: [
-                              Icon(
-                                selectedIndex == i
-                                    ? _items[i].activeIcon
-                                    : _items[i].icon,
-                                size: 22,
-                                color: selectedIndex == i
-                                    ? c.pitchGreen
-                                    : c.inkSecondary,
-                              ),
-                              if (i == 1 && hasActiveLive && selectedIndex != 1)
-                                Positioned(
-                                  right: -3,
-                                  top: -2,
-                                  child: Container(
-                                    width: 8,
-                                    height: 8,
-                                    decoration: BoxDecoration(
-                                      color: c.pitchGreen,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: c.surfaceSheet,
-                                        width: 1.5,
+                              // Gliding active-tab capsule
+                              Positioned.fill(
+                                child: AnimatedAlign(
+                                  duration: animDuration,
+                                  curve: Curves.easeOutCubic,
+                                  alignment: AlignmentDirectional(indicatorX, 0),
+                                  child: FractionallySizedBox(
+                                    widthFactor: 1 / _items.length,
+                                    heightFactor: 1,
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        color: activePillBg,
+                                        borderRadius: BorderRadius.circular(
+                                          CreaseRadius.pill,
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
+                              ),
+                              // Tab items
+                              Row(
+                                children: [
+                                  for (var i = 0; i < _items.length; i++)
+                                    Expanded(
+                                      child: Semantics(
+                                        button: true,
+                                        selected: clampedIndex == i,
+                                        label: _items[i].label,
+                                        child: InkWell(
+                                          borderRadius: BorderRadius.circular(
+                                            CreaseRadius.pill,
+                                          ),
+                                          onTap: () => onSelect(i),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 2,
+                                            ),
+                                            child: Column(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: [
+                                                Stack(
+                                                  clipBehavior: Clip.none,
+                                                  children: [
+                                                    AnimatedScale(
+                                                      duration: animDuration,
+                                                      curve: Curves.easeOutCubic,
+                                                      scale: clampedIndex == i
+                                                          ? 1.06
+                                                          : 1.0,
+                                                      child: Icon(
+                                                        clampedIndex == i
+                                                            ? _items[i]
+                                                                .activeIcon
+                                                            : _items[i].icon,
+                                                        size: 21,
+                                                        color: clampedIndex == i
+                                                            ? c.pitchGreen
+                                                            : c.inkSecondary,
+                                                      ),
+                                                    ),
+                                                    if (i == 1 &&
+                                                        hasActiveLive &&
+                                                        clampedIndex != 1)
+                                                      Positioned(
+                                                        right: -3,
+                                                        top: -2,
+                                                        child: Container(
+                                                          width: 8,
+                                                          height: 8,
+                                                          decoration:
+                                                              BoxDecoration(
+                                                            color: c.pitchGreen,
+                                                            shape:
+                                                                BoxShape.circle,
+                                                            border: Border.all(
+                                                              color: isDark
+                                                                  ? const Color(
+                                                                      0xFF1A2026,
+                                                                    )
+                                                                  : Colors
+                                                                      .white,
+                                                              width: 1.5,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                  ],
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  _items[i].label,
+                                                  maxLines: 1,
+                                                  softWrap: false,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .labelMedium
+                                                      ?.copyWith(
+                                                        fontSize: 10.5,
+                                                        height: 1.15,
+                                                        color: clampedIndex == i
+                                                            ? c.pitchGreen
+                                                            : c.inkSecondary,
+                                                        fontWeight:
+                                                            clampedIndex == i
+                                                                ? FontWeight
+                                                                    .w700
+                                                                : FontWeight
+                                                                    .w500,
+                                                      ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ],
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            _items[i].label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelMedium
-                                ?.copyWith(
-                                  fontSize: 11,
-                                  color: selectedIndex == i
-                                      ? c.pitchGreen
-                                      : c.inkSecondary,
-                                  fontWeight: selectedIndex == i
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
-              ],
+                ),
+              ),
             ),
-          ),
+            AnimatedSize(
+              duration: animDuration,
+              curve: Curves.easeOutCubic,
+              child: onActionTap == null
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsetsDirectional.only(start: 10),
+                      child: Tooltip(
+                        message: actionTooltip ?? 'Create',
+                        child: Semantics(
+                          button: true,
+                          label: actionTooltip ?? 'Create',
+                          child: CreasePressable(
+                            onTap: onActionTap,
+                            borderRadius: BorderRadius.circular(
+                              CreaseRadius.pill,
+                            ),
+                            scale: 0.92,
+                            child: Container(
+                              width: _dockHeight,
+                              height: _dockHeight,
+                              decoration: BoxDecoration(
+                                color: c.pitchGreen,
+                                shape: BoxShape.circle,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: c.pitchGreen.withValues(
+                                      alpha: isDark ? 0.36 : 0.32,
+                                    ),
+                                    blurRadius: 20,
+                                    offset: const Offset(0, 8),
+                                    spreadRadius: -3,
+                                  ),
+                                ],
+                              ),
+                              alignment: Alignment.center,
+                              child: Icon(
+                                Icons.add_rounded,
+                                size: 28,
+                                color: c.onPitchGreen,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+            ),
+          ],
         ),
       ),
     );

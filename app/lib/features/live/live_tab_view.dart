@@ -617,6 +617,14 @@ class _LiveTabViewState extends State<LiveTabView> with WidgetsBindingObserver {
       );
     }
 
+    slivers.add(
+      SliverToBoxAdapter(
+        child: SizedBox(
+          height: MediaQuery.paddingOf(context).bottom + 96,
+        ),
+      ),
+    );
+
     return slivers;
   }
 }

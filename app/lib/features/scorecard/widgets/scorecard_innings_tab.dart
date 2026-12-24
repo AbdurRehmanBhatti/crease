@@ -48,6 +48,7 @@ class ScorecardInningsTab extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Expanded(
+                    flex: 3,
                     child: Text(
                       '${innings.battingTeam}  ${innings.scoreText} (${innings.oversText} ov)',
                       maxLines: 1,
@@ -55,9 +56,18 @@ class ScorecardInningsTab extends StatelessWidget {
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
-                  Text(
-                    'CRR ${innings.currentRunRate.toStringAsFixed(2)}',
-                    style: Theme.of(context).textTheme.titleSmall,
+                  const SizedBox(width: 8),
+                  Flexible(
+                    flex: 1,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Text(
+                        'CRR ${innings.currentRunRate.toStringAsFixed(2)}',
+                        maxLines: 1,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -392,15 +402,26 @@ class _ScorecardHeaderRow extends StatelessWidget {
       children: [
         Expanded(
           flex: 14,
-          child: Text(col0, style: Theme.of(context).textTheme.labelMedium),
+          child: Text(
+            col0,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
         ),
         for (var i = 0; i < cols.length; i++)
           Expanded(
             flex: i == cols.length - 1 ? 6 : 4,
-            child: Text(
-              cols[i],
-              textAlign: TextAlign.right,
-              style: Theme.of(context).textTheme.labelMedium,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerEnd,
+              child: Text(
+                cols[i],
+                maxLines: 1,
+                softWrap: false,
+                textAlign: TextAlign.right,
+                style: Theme.of(context).textTheme.labelMedium,
+              ),
             ),
           ),
       ],
@@ -433,6 +454,7 @@ class _ScorecardDataRow extends StatelessWidget {
               Flexible(
                 child: Text(
                   label,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                         fontWeight:
@@ -471,13 +493,20 @@ class _ScorecardDataRow extends StatelessWidget {
         for (var i = 0; i < values.length; i++)
           Expanded(
             flex: i == values.length - 1 ? 6 : 4,
-            child: Text(
-              values[i],
-              textAlign: TextAlign.right,
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    fontWeight: i == 0 ? FontWeight.w600 : FontWeight.w400,
-                    fontSize: 13.5,
-                  ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerEnd,
+              child: Text(
+                values[i],
+                maxLines: 1,
+                softWrap: false,
+                textAlign: TextAlign.right,
+                style: creaseNumeralStyle(
+                  fontSize: 13.5,
+                  fontWeight: i == 0 ? FontWeight.w600 : FontWeight.w400,
+                  color: i == 0 ? c.inkPrimary : c.inkSecondary,
+                ),
+              ),
             ),
           ),
       ],

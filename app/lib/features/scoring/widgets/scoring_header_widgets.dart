@@ -55,6 +55,13 @@ class _ScoringSyncPillState extends State<ScoringSyncPill> {
     super.dispose();
   }
 
+  static String _formatPendingCount(int count) {
+    if (count > 9999) return '9,999+';
+    final s = '$count';
+    if (s.length <= 3) return s;
+    return '${s.substring(0, s.length - 3)},${s.substring(s.length - 3)}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
@@ -62,142 +69,155 @@ class _ScoringSyncPillState extends State<ScoringSyncPill> {
     final showPending = widget.showOffline && widget.unsyncedCount > 0;
     final visible = showPending || _justSynced;
 
-    return AnimatedSize(
-      duration: disableAnim
-          ? Duration.zero
-          : const Duration(milliseconds: 190),
-      curve: Curves.easeOutCubic,
-      alignment: Alignment.topCenter,
-      child: AnimatedSwitcher(
-        duration: disableAnim
-            ? Duration.zero
-            : const Duration(milliseconds: 180),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        child: !visible
-            ? const SizedBox.shrink(key: ValueKey('sync-hidden'))
-            : Padding(
-                key: ValueKey(
-                  _justSynced
-                      ? 'sync-done'
-                      : (widget.isSyncing ? 'sync-busy' : 'sync-offline'),
-                ),
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 2),
-                child: Center(
-                  child: Semantics(
-                    button: !_justSynced && !widget.isSyncing,
-                    label: _justSynced
-                        ? 'Match synced to cloud'
-                        : (widget.isSyncing
-                            ? 'Syncing match to cloud'
-                            : 'Saved offline, ${widget.unsyncedCount} pending. Tap to retry sync.'),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 4,
+    final content = !visible
+        ? const SizedBox.shrink(key: ValueKey('sync-hidden'))
+        : Padding(
+            key: ValueKey(
+              _justSynced
+                  ? 'sync-done'
+                  : (widget.isSyncing ? 'sync-busy' : 'sync-offline'),
+            ),
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 2),
+            child: Center(
+              child: Semantics(
+                button: !_justSynced && !widget.isSyncing,
+                label: _justSynced
+                    ? 'Match synced to cloud'
+                    : (widget.isSyncing
+                        ? 'Syncing match to cloud'
+                        : 'Saved offline, ${widget.unsyncedCount} pending. Tap to retry sync.'),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 4,
+                  ),
+                  child: Material(
+                    color: _justSynced ? c.pitchGreenSoft : c.pillMutedBg,
+                    shape: StadiumBorder(
+                      side: BorderSide(
+                        color: _justSynced
+                            ? c.pitchGreen.withValues(alpha: 0.35)
+                            : c.hairlineSubtle,
                       ),
-                      child: Material(
-                        color: _justSynced ? c.pitchGreenSoft : c.pillMutedBg,
-                        shape: StadiumBorder(
-                          side: BorderSide(
-                            color: _justSynced
-                                ? c.pitchGreen.withValues(alpha: 0.35)
-                                : c.hairlineSubtle,
-                          ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: (_justSynced || widget.isSyncing)
+                          ? null
+                          : () {
+                              HapticFeedback.selectionClick();
+                              widget.onRetry();
+                            },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 5,
                         ),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: (_justSynced || widget.isSyncing)
-                              ? null
-                              : () {
-                                  HapticFeedback.selectionClick();
-                                  widget.onRetry();
-                                },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 11,
-                              vertical: 5,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (_justSynced) ...[
-                                  Icon(
-                                    Icons.cloud_done_rounded,
-                                    size: 13.5,
-                                    color: c.pitchGreen,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'Synced',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelMedium
-                                        ?.copyWith(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: c.pitchGreen,
-                                        ),
-                                  ),
-                                ] else if (widget.isSyncing) ...[
-                                  SizedBox(
-                                    width: 12,
-                                    height: 12,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 1.8,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (_justSynced) ...[
+                              Icon(
+                                Icons.cloud_done_rounded,
+                                size: 13.5,
+                                color: c.pitchGreen,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  'Synced',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelMedium
+                                      ?.copyWith(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: c.pitchGreen,
+                                      ),
+                                ),
+                              ),
+                            ] else if (widget.isSyncing) ...[
+                              SizedBox(
+                                width: 12,
+                                height: 12,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.8,
+                                  color: c.pitchGreen,
+                                ),
+                              ),
+                              const SizedBox(width: 7),
+                              Flexible(
+                                child: Text(
+                                  'Syncing…',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelMedium
+                                      ?.copyWith(
+                                        fontSize: 11.5,
+                                        color: c.inkSecondary,
+                                      ),
+                                ),
+                              ),
+                            ] else ...[
+                              Icon(
+                                Icons.cloud_off_rounded,
+                                size: 13.5,
+                                color: c.inkSecondary,
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: Text(
+                                  'Saved offline · ${_formatPendingCount(widget.unsyncedCount)} pending',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelMedium
+                                      ?.copyWith(
+                                        fontSize: 11.5,
+                                        color: c.inkSecondary,
+                                      ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Retry',
+                                maxLines: 1,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelMedium
+                                    ?.copyWith(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
                                       color: c.pitchGreen,
                                     ),
-                                  ),
-                                  const SizedBox(width: 7),
-                                  Text(
-                                    'Syncing…',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelMedium
-                                        ?.copyWith(
-                                          fontSize: 11.5,
-                                          color: c.inkSecondary,
-                                        ),
-                                  ),
-                                ] else ...[
-                                  Icon(
-                                    Icons.cloud_off_rounded,
-                                    size: 13.5,
-                                    color: c.inkSecondary,
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'Saved offline · ${widget.unsyncedCount} pending',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelMedium
-                                        ?.copyWith(
-                                          fontSize: 11.5,
-                                          color: c.inkSecondary,
-                                        ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'Retry',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .labelMedium
-                                        ?.copyWith(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: c.pitchGreen,
-                                        ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
+            ),
+          );
+
+    if (disableAnim) return content;
+
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 190),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 180),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        child: content,
       ),
     );
   }
@@ -265,30 +285,36 @@ class TopMatchBar extends StatelessWidget {
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: c.pillMutedBg,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        formatLabel,
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                              fontSize: 10.5,
-                              color: c.inkPrimary,
-                              fontWeight: FontWeight.w700,
-                            ),
+                    const SizedBox(width: 6),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 72),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: c.pillMutedBg,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          formatLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.labelMedium?.copyWith(
+                                    fontSize: 10.5,
+                                    color: c.inkPrimary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                        ),
                       ),
                     ),
                     if (isPublicLive) ...[
-                      const SizedBox(width: 5),
+                      const SizedBox(width: 4),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
+                          horizontal: 5,
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
@@ -296,7 +322,8 @@ class TopMatchBar extends StatelessWidget {
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          'PUBLIC',
+                          'LIVE',
+                          maxLines: 1,
                           style:
                               Theme.of(context).textTheme.labelMedium?.copyWith(
                                     fontSize: 9.5,
@@ -652,21 +679,29 @@ class OverTimeline extends StatelessWidget {
         ),
         if (recentWicket?.dismissalSummary(playerNamesById) != null) ...[
           const SizedBox(height: 4),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-            decoration: BoxDecoration(
-              color: c.wicketRedSoft,
+          Tooltip(
+            message: recentWicket!.dismissalSummary(playerNamesById)!,
+            child: InkWell(
               borderRadius: BorderRadius.circular(CreaseRadius.badge),
-            ),
-            child: Text(
-              recentWicket!.dismissalSummary(playerNamesById)!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: c.wicketRed,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                  ),
+              onTap: () => onBallTap(recentWicket!),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                decoration: BoxDecoration(
+                  color: c.wicketRedSoft,
+                  borderRadius: BorderRadius.circular(CreaseRadius.badge),
+                ),
+                child: Text(
+                  recentWicket!.dismissalSummary(playerNamesById)!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: c.wicketRed,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+              ),
             ),
           ),
         ],

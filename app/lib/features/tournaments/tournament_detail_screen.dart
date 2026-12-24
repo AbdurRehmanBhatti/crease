@@ -564,9 +564,11 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                       TextField(
                         controller: nameCtrl,
                         autofocus: true,
+                        maxLength: 60,
                         textCapitalization: TextCapitalization.words,
                         decoration: InputDecoration(
                           labelText: 'Tournament name',
+                          counterText: '',
                           errorText: errorText,
                         ),
                         onChanged: (_) {
@@ -579,10 +581,12 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                       const SizedBox(height: 12),
                       TextField(
                         controller: locCtrl,
+                        maxLength: 80,
                         textCapitalization: TextCapitalization.words,
                         decoration: const InputDecoration(
                           labelText: 'Venue or city (optional)',
                           hintText: 'e.g. Model Town Ground, Lahore',
+                          counterText: '',
                           prefixIcon:
                               Icon(Icons.location_on_outlined, size: 19),
                         ),
@@ -1081,7 +1085,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
                   ),
                   Text(
                     [
-                      '${t.structure.shortLabel} · ${t.formatLabel} · ${t.teams.length} teams',
+                      '${t.structure.shortLabel} · ${t.formatLabel} · ${t.teams.length} team${t.teams.length == 1 ? '' : 's'}',
                       if (t.location != null && t.location!.isNotEmpty)
                         t.location!,
                       if (t.dateRangeLabel != null) t.dateRangeLabel!,

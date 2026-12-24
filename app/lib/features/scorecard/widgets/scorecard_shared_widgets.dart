@@ -147,13 +147,20 @@ class ScorecardSmallBallBadge extends StatelessWidget {
               ]
             : null,
       ),
-      child: Text(
-        ball.shortMark,
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            ball.shortMark,
+            maxLines: 1,
+            style: creaseNumeralStyle(
               color: fg,
               fontSize: ball.shortMark.length > 2 ? 10 : 12,
               fontWeight: FontWeight.w700,
             ),
+          ),
+        ),
       ),
     );
   }

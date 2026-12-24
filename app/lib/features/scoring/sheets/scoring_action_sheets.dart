@@ -287,9 +287,11 @@ Future<String?> showNextBowlerSheet(
                           TextField(
                             controller: controller,
                             enabled: !saving,
+                            maxLength: 48,
                             textCapitalization: TextCapitalization.words,
                             decoration: InputDecoration(
                               hintText: '+ Add new bowler',
+                              counterText: '',
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(14),
                               ),
@@ -746,6 +748,7 @@ Future<WicketSheetResult?> showRecordWicketSheet(
                       const SizedBox(height: 10),
                       TextField(
                         controller: customFielderCtrl,
+                        maxLength: 48,
                         textCapitalization: TextCapitalization.words,
                         onChanged: (val) {
                           if (val.trim().isNotEmpty &&
@@ -755,6 +758,7 @@ Future<WicketSheetResult?> showRecordWicketSheet(
                         },
                         decoration: InputDecoration(
                           hintText: '+ Add new fielder (optional)',
+                          counterText: '',
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
@@ -1003,9 +1007,11 @@ Future<String?> showNextBatterSheet(
                                 child: TextField(
                                   controller: newBatterCtrl,
                                   enabled: !saving,
+                                  maxLength: 48,
                                   textCapitalization: TextCapitalization.words,
                                   decoration: InputDecoration(
                                     hintText: '+ Add new batter',
+                                    counterText: '',
                                     border: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(14),
                                     ),

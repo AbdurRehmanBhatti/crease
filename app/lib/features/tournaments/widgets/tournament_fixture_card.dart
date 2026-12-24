@@ -323,17 +323,32 @@ class TournamentFixtureCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Text(
-                  fixture.label,
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: fixture.stage == MatchStage.finalMatch
-                            ? accentGreen
-                            : secondaryInk,
-                        fontWeight: FontWeight.w700,
-                      ),
+                Expanded(
+                  flex: 3,
+                  child: Text(
+                    fixture.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: fixture.stage == MatchStage.finalMatch
+                              ? accentGreen
+                              : secondaryInk,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
                 ),
-                const Spacer(),
-                statusPill(),
+                const SizedBox(width: 8),
+                Flexible(
+                  flex: 4,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: statusPill(),
+                    ),
+                  ),
+                ),
                 if (menuItems.isNotEmpty) ...[
                   const SizedBox(width: 4),
                   CreaseMenuButton<String>(
@@ -389,12 +404,21 @@ class TournamentFixtureCard extends StatelessWidget {
                     color: c.pitchGreen,
                   ),
                   const SizedBox(width: 5),
-                  Text(
-                    MatchConfig.formatCountdownChip(match!.config.scheduledAt!),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: c.pitchGreen,
-                          fontWeight: FontWeight.w700,
+                  Flexible(
+                    flex: 0,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        MatchConfig.formatCountdownChip(
+                          match!.config.scheduledAt!,
                         ),
+                        maxLines: 1,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: c.pitchGreen,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                    ),
                   ),
                   if (match.config.venue != null &&
                       match.config.venue!.trim().isNotEmpty) ...[
@@ -483,6 +507,7 @@ class _FixtureTeamRow extends StatelessWidget {
           ),
         const SizedBox(width: 9),
         Expanded(
+          flex: 3,
           child: Text(
             name,
             maxLines: 1,
@@ -493,15 +518,28 @@ class _FixtureTeamRow extends StatelessWidget {
                 ),
           ),
         ),
-        if (score != null)
-          Text(
-            score!,
-            style: creaseNumeralStyle(
-              fontSize: onDarkHero ? 16.5 : 15.5,
-              fontWeight: FontWeight.w700,
-              color: textColor,
+        if (score != null) ...[
+          const SizedBox(width: 8),
+          Flexible(
+            flex: 2,
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerEnd,
+                child: Text(
+                  score!,
+                  maxLines: 1,
+                  style: creaseNumeralStyle(
+                    fontSize: onDarkHero ? 16.5 : 15.5,
+                    fontWeight: FontWeight.w700,
+                    color: textColor,
+                  ),
+                ),
+              ),
             ),
           ),
+        ],
       ],
     );
   }

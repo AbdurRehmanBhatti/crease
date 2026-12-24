@@ -262,12 +262,14 @@ class _CreateTournamentScreenState extends State<CreateTournamentScreen> {
                       TextField(
                         controller: _nameCtrl,
                         autofocus: true,
+                        maxLength: 60,
                         textCapitalization: TextCapitalization.words,
                         decoration: InputDecoration(
                           filled: true,
                           fillColor: c.surfaceGlass,
                           labelText: 'Tournament name',
                           hintText: 'e.g. Ramadan Night Cup 2026',
+                          counterText: '',
                           errorText: _nameError,
                         ),
                         onChanged: (_) => setState(() => _nameError = null),
@@ -462,12 +464,14 @@ class _CreateTournamentScreenState extends State<CreateTournamentScreen> {
                       const SizedBox(height: 18),
                       TextField(
                         controller: _locationCtrl,
+                        maxLength: 80,
                         textCapitalization: TextCapitalization.words,
                         decoration: InputDecoration(
                           filled: true,
                           fillColor: c.surfaceGlass,
                           labelText: 'Venue or city (optional)',
                           hintText: 'e.g. Model Town Ground, Lahore',
+                          counterText: '',
                           prefixIcon:
                               const Icon(Icons.location_on_outlined, size: 19),
                         ),

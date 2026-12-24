@@ -107,6 +107,7 @@ class _CreateTeamSheetState extends State<_CreateTeamSheet> {
             TextField(
               controller: _nameCtrl,
               autofocus: true,
+              maxLength: 48,
               textCapitalization: TextCapitalization.words,
               onChanged: (_) {
                 if (_nameError != null) setState(() => _nameError = null);
@@ -115,6 +116,7 @@ class _CreateTeamSheetState extends State<_CreateTeamSheet> {
               decoration: InputDecoration(
                 labelText: 'Team name',
                 hintText: 'e.g. Model Town CC',
+                counterText: '',
                 errorText: _nameError,
               ),
             ),

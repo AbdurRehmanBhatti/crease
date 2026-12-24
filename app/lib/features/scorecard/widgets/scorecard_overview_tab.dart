@@ -21,6 +21,13 @@ class ScorecardOverviewTab extends StatelessWidget {
   final DerivedMatchState state;
   final DerivedInningsState innings;
 
+  static String _formatPendingCount(int count) {
+    if (count > 9999) return '9,999+';
+    final s = '$count';
+    if (s.length <= 3) return s;
+    return '${s.substring(0, s.length - 3)},${s.substring(s.length - 3)}';
+  }
+
   void _openPlayer(
     BuildContext context, {
     required String name,
@@ -308,40 +315,54 @@ class ScorecardOverviewTab extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
+                    flex: 3,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           mvp.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: Theme.of(context)
                               .textTheme
                               .titleMedium
                               ?.copyWith(fontWeight: FontWeight.w700),
                         ),
                         Text(
-                          '${mvp.runs} (${mvp.ballsFaced}) · ${mvp.wickets} wkts · ${mvp.fieldingDismissals} fielding',
+                          '${mvp.runs} (${mvp.ballsFaced}) · ${mvp.wickets} wkt${mvp.wickets == 1 ? '' : 's'} · ${mvp.fieldingDismissals} fielding',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.bodyMedium,
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: c.milestoneGoldSoft,
-                      borderRadius: BorderRadius.circular(CreaseRadius.badge),
-                    ),
-                    child: CreaseCountUpText(
-                      value: mvp.mvpPoints,
-                      suffix: ' pts',
-                      style: creaseNumeralStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        color: c.milestoneGold,
+                  Flexible(
+                    flex: 2,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: c.milestoneGoldSoft,
+                          borderRadius: BorderRadius.circular(
+                            CreaseRadius.badge,
+                          ),
+                        ),
+                        child: CreaseCountUpText(
+                          value: mvp.mvpPoints,
+                          suffix: ' pts',
+                          style: creaseNumeralStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: c.milestoneGold,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -382,6 +403,7 @@ class ScorecardOverviewTab extends StatelessWidget {
                       child: Row(
                         children: [
                           Expanded(
+                            flex: 5,
                             child: Text(
                               entry.stat.isOut
                                   ? entry.stat.name
@@ -392,9 +414,17 @@ class ScorecardOverviewTab extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            '${entry.stat.runs} (${entry.stat.balls}) · SR ${entry.stat.strikeRate.toStringAsFixed(0)}',
-                            style: Theme.of(context).textTheme.titleSmall,
+                          Flexible(
+                            flex: 4,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: Text(
+                                '${entry.stat.runs} (${entry.stat.balls}) · SR ${entry.stat.strikeRate.toStringAsFixed(0)}',
+                                maxLines: 1,
+                                style: Theme.of(context).textTheme.titleSmall,
+                              ),
+                            ),
                           ),
                           const SizedBox(width: 4),
                           Icon(
@@ -428,6 +458,7 @@ class ScorecardOverviewTab extends StatelessWidget {
                       child: Row(
                         children: [
                           Expanded(
+                            flex: 5,
                             child: Text(
                               entry.stat.name,
                               maxLines: 1,
@@ -436,9 +467,17 @@ class ScorecardOverviewTab extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            '${entry.stat.figuresText} · Econ ${entry.stat.economy.toStringAsFixed(1)}',
-                            style: Theme.of(context).textTheme.titleSmall,
+                          Flexible(
+                            flex: 4,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: Text(
+                                '${entry.stat.figuresText} · Econ ${entry.stat.economy.toStringAsFixed(1)}',
+                                maxLines: 1,
+                                style: Theme.of(context).textTheme.titleSmall,
+                              ),
+                            ),
                           ),
                           const SizedBox(width: 4),
                           Icon(
@@ -476,7 +515,7 @@ class ScorecardOverviewTab extends StatelessWidget {
                 'Status',
                 state.unsyncedCount == 0
                     ? 'Backed up'
-                    : 'Offline · ${state.unsyncedCount} pending',
+                    : 'Offline · ${_formatPendingCount(state.unsyncedCount)} pending',
               ),
               if (state.config.teamAPlayerIds.isNotEmpty) ...[
                 const Divider(height: 18),
@@ -587,10 +626,10 @@ class _OverviewScoreRow extends StatelessWidget {
     final c = context.crease;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      crossAxisAlignment: CrossAxisAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
+          flex: 3,
           child: Text(
             team,
             maxLines: 1,
@@ -601,21 +640,41 @@ class _OverviewScoreRow extends StatelessWidget {
                 ),
           ),
         ),
-        Text(
-          score,
-          style: creaseNumeralStyle(
-            fontSize: 24,
-            fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-            color: isActive ? c.heroInkPrimary : c.heroInkSecondary,
-          ),
-        ),
-        const SizedBox(width: 7),
-        Text(
-          overs,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: c.heroInkSecondary,
-                fontSize: 12.5,
+        const SizedBox(width: 8),
+        Flexible(
+          flex: 2,
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerEnd,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    score,
+                    maxLines: 1,
+                    style: creaseNumeralStyle(
+                      fontSize: 24,
+                      fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+                      color: isActive ? c.heroInkPrimary : c.heroInkSecondary,
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                  Text(
+                    overs,
+                    maxLines: 1,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: c.heroInkSecondary,
+                          fontSize: 12.5,
+                        ),
+                  ),
+                ],
               ),
+            ),
+          ),
         ),
       ],
     );
@@ -631,9 +690,19 @@ class _InfoRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label, style: Theme.of(context).textTheme.bodyMedium),
-        Text(value, style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+        ),
       ],
     );
   }

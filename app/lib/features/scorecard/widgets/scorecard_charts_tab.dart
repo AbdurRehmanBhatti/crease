@@ -133,6 +133,7 @@ class _ScorecardChartsTabState extends State<ScorecardChartsTab> {
               Row(
                 children: [
                   Expanded(
+                    flex: 3,
                     child: Wrap(
                       spacing: 14,
                       runSpacing: 4,
@@ -150,43 +151,57 @@ class _ScorecardChartsTabState extends State<ScorecardChartsTab> {
                       ],
                     ),
                   ),
-                  if (maxWormOvers > 0)
-                    activeWormOver != null
-                        ? TextButton(
-                            onPressed: () {
-                              HapticFeedback.selectionClick();
-                              setState(() => _selectedWormOver = null);
-                            },
-                            style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              minimumSize: const Size(48, 36),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            child: Text(
-                              'Clear',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelMedium
-                                  ?.copyWith(
-                                    fontSize: 11.5,
-                                    color: c.pitchGreen,
-                                    fontWeight: FontWeight.w700,
+                  if (maxWormOvers > 0) ...[
+                    const SizedBox(width: 8),
+                    Flexible(
+                      flex: 2,
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: activeWormOver != null
+                              ? TextButton(
+                                  onPressed: () {
+                                    HapticFeedback.selectionClick();
+                                    setState(() => _selectedWormOver = null);
+                                  },
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    minimumSize: const Size(48, 36),
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
                                   ),
-                            ),
-                          )
-                        : Text(
-                            'Tap or drag',
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelMedium
-                                ?.copyWith(
-                                  fontSize: 11,
-                                  color: c.inkSecondary,
+                                  child: Text(
+                                    'Clear',
+                                    maxLines: 1,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelMedium
+                                        ?.copyWith(
+                                          fontSize: 11.5,
+                                          color: c.pitchGreen,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                  ),
+                                )
+                              : Text(
+                                  'Tap or drag',
+                                  maxLines: 1,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelMedium
+                                      ?.copyWith(
+                                        fontSize: 11,
+                                        color: c.inkSecondary,
+                                      ),
                                 ),
-                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
               const SizedBox(height: 8),
@@ -487,12 +502,16 @@ class _ReadoutChip extends StatelessWidget {
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 5),
-        Text(
-          text,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: context.crease.inkPrimary,
-                fontWeight: FontWeight.w600,
-              ),
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: context.crease.inkPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
         ),
       ],
     );
@@ -526,7 +545,7 @@ class _ManhattanReadout extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: Text(
-            '${over.bowler} · ${over.runsInOver} run${over.runsInOver == 1 ? '' : 's'}${over.wicketsInOver > 0 ? ' · ${over.wicketsInOver} wkt' : ''}',
+            '${over.bowler} · ${over.runsInOver} run${over.runsInOver == 1 ? '' : 's'}${over.wicketsInOver > 0 ? ' · ${over.wicketsInOver} wkt${over.wicketsInOver == 1 ? '' : 's'}' : ''}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
@@ -556,7 +575,14 @@ class _LegendDot extends StatelessWidget {
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 6),
-        Text(label, style: Theme.of(context).textTheme.labelMedium),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
+        ),
       ],
     );
   }
@@ -589,17 +615,27 @@ class _MiniMetric extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
         child: Column(
           children: [
-            CreaseCountUpText(
-              value: numericValue,
-              suffix: suffix,
-              style: creaseNumeralStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                color: highlight ? c.pitchGreen : c.inkPrimary,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: CreaseCountUpText(
+                value: numericValue,
+                suffix: suffix,
+                style: creaseNumeralStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  color: highlight ? c.pitchGreen : c.inkPrimary,
+                ),
               ),
             ),
             const SizedBox(height: 3),
-            Text(label, style: Theme.of(context).textTheme.labelMedium),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: Theme.of(context).textTheme.labelMedium,
+              ),
+            ),
             Text(
               sub,
               maxLines: 1,

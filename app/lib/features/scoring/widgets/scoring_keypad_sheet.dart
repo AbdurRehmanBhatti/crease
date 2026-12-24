@@ -682,7 +682,7 @@ class GlassScoringSheet extends StatelessWidget {
 
           // Row 3: 4-segment extras bar (Wide | No ball | Bye | Leg bye)
           Container(
-            height: 50,
+            constraints: const BoxConstraints(minHeight: 50),
             decoration: BoxDecoration(
               color: keyBg,
               borderRadius: BorderRadius.circular(CreaseRadius.control),
@@ -701,34 +701,37 @@ class GlassScoringSheet extends StatelessWidget {
               borderRadius: BorderRadius.circular(CreaseRadius.control - 1),
               child: Material(
                 type: MaterialType.transparency,
-                child: Row(
-                  children: [
-                    _ExtraSegment(
-                      label: 'Wide',
-                      onTap: () => onExtraTap(ExtraType.wide),
-                      onLongPress: onExtraLongPress == null
-                          ? null
-                          : () => onExtraLongPress!(ExtraType.wide),
-                    ),
-                    VerticalDivider(width: 1, color: c.hairline),
-                    _ExtraSegment(
-                      label: 'No ball',
-                      onTap: () => onExtraTap(ExtraType.noBall),
-                      onLongPress: onExtraLongPress == null
-                          ? null
-                          : () => onExtraLongPress!(ExtraType.noBall),
-                    ),
-                    VerticalDivider(width: 1, color: c.hairline),
-                    _ExtraSegment(
-                      label: 'Bye',
-                      onTap: () => onExtraTap(ExtraType.bye),
-                    ),
-                    VerticalDivider(width: 1, color: c.hairline),
-                    _ExtraSegment(
-                      label: 'Leg bye',
-                      onTap: () => onExtraTap(ExtraType.legBye),
-                    ),
-                  ],
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _ExtraSegment(
+                        label: 'Wide',
+                        onTap: () => onExtraTap(ExtraType.wide),
+                        onLongPress: onExtraLongPress == null
+                            ? null
+                            : () => onExtraLongPress!(ExtraType.wide),
+                      ),
+                      VerticalDivider(width: 1, color: c.hairline),
+                      _ExtraSegment(
+                        label: 'No ball',
+                        onTap: () => onExtraTap(ExtraType.noBall),
+                        onLongPress: onExtraLongPress == null
+                            ? null
+                            : () => onExtraLongPress!(ExtraType.noBall),
+                      ),
+                      VerticalDivider(width: 1, color: c.hairline),
+                      _ExtraSegment(
+                        label: 'Bye',
+                        onTap: () => onExtraTap(ExtraType.bye),
+                      ),
+                      VerticalDivider(width: 1, color: c.hairline),
+                      _ExtraSegment(
+                        label: 'Leg bye',
+                        onTap: () => onExtraTap(ExtraType.legBye),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -745,18 +748,23 @@ class GlassScoringSheet extends StatelessWidget {
                   borderRadius: BorderRadius.circular(CreaseRadius.control),
                   scale: 0.96,
                   child: Container(
-                    height: 50,
+                    constraints: const BoxConstraints(minHeight: 50),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: c.wicketRed,
                       borderRadius: BorderRadius.circular(CreaseRadius.control),
                     ),
-                    child: Text(
-                      'Wicket',
-                      style: TextStyle(
-                        color: c.onWicketRed,
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'Wicket',
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: c.onWicketRed,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ),
@@ -770,7 +778,8 @@ class GlassScoringSheet extends StatelessWidget {
                   borderRadius: BorderRadius.circular(CreaseRadius.control),
                   scale: 0.96,
                   child: Container(
-                    height: 50,
+                    constraints: const BoxConstraints(minHeight: 50),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
                       color: c.wicketRedSoft,
@@ -780,13 +789,17 @@ class GlassScoringSheet extends StatelessWidget {
                         width: 1,
                       ),
                     ),
-                    child: Text(
-                      'Run out',
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                            color: c.wicketRed,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
-                          ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'Run out',
+                        maxLines: 1,
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                              color: c.wicketRed,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
+                      ),
                     ),
                   ),
                 ),
@@ -797,7 +810,7 @@ class GlassScoringSheet extends StatelessWidget {
                 borderRadius: BorderRadius.circular(CreaseRadius.control),
                 scale: 0.95,
                 child: Container(
-                  height: 50,
+                  constraints: const BoxConstraints(minHeight: 50),
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
                     color: keyBg,
@@ -825,6 +838,7 @@ class GlassScoringSheet extends StatelessWidget {
                       const SizedBox(width: 5),
                       Text(
                         'Undo',
+                        maxLines: 1,
                         style: Theme.of(context).textTheme.labelLarge?.copyWith(
                               fontSize: 13.5,
                               fontWeight: FontWeight.w600,
@@ -1009,14 +1023,16 @@ class _ExtraSegmentState extends State<_ExtraSegment> {
                     ? Duration.zero
                     : Duration(milliseconds: _pressed ? 60 : 140),
                 curve: Curves.easeOutCubic,
-                child: Text(
-                  widget.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    widget.label,
+                    maxLines: 1,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
                 ),
               ),
             ),

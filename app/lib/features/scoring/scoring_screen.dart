@@ -1356,8 +1356,12 @@ class _ScoringScreenState extends State<ScoringScreen> {
         content: TextField(
           controller: ctrl,
           autofocus: true,
+          maxLength: 48,
           textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(hintText: 'Player name'),
+          decoration: const InputDecoration(
+            hintText: 'Player name',
+            counterText: '',
+          ),
           onSubmitted: (v) {
             final t = v.trim();
             if (t.isNotEmpty) Navigator.pop(ctx, t);
@@ -1598,6 +1602,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
                                 Expanded(
+                                  flex: 3,
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
@@ -1808,13 +1813,25 @@ class _ScoringScreenState extends State<ScoringScreen> {
                                   ),
                                 ),
                                 const SizedBox(width: 12),
-                                ChaseOrRateStack(
-                                  innings: inn,
-                                  status: state.status,
-                                  isTestMatch: state.config.isTestMatch,
-                                  leadTrailText: state.leadTrailText,
-                                  resultSummary: state.resultSummary,
-                                  onShare: () => _shareMatchSummary(state),
+                                Flexible(
+                                  flex: 2,
+                                  child: Align(
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment:
+                                          AlignmentDirectional.centerEnd,
+                                      child: ChaseOrRateStack(
+                                        innings: inn,
+                                        status: state.status,
+                                        isTestMatch: state.config.isTestMatch,
+                                        leadTrailText: state.leadTrailText,
+                                        resultSummary: state.resultSummary,
+                                        onShare: () =>
+                                            _shareMatchSummary(state),
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),

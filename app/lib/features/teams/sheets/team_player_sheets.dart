@@ -436,8 +436,12 @@ extension _TeamDetailSheets on _TeamDetailScreenState {
         content: TextField(
           controller: ctrl,
           autofocus: true,
+          maxLength: 48,
           textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(hintText: 'Player name'),
+          decoration: const InputDecoration(
+            hintText: 'Player name',
+            counterText: '',
+          ),
           onSubmitted: (v) {
             if (v.trim().isNotEmpty) Navigator.pop(ctx, v.trim());
           },
@@ -524,9 +528,11 @@ extension _TeamDetailSheets on _TeamDetailScreenState {
                 TextField(
                   controller: ctrl,
                   autofocus: true,
+                  maxLength: 48,
                   textCapitalization: TextCapitalization.words,
                   decoration: InputDecoration(
                     hintText: 'Player name',
+                    counterText: '',
                     errorText: errorText,
                   ),
                   onChanged: (_) {

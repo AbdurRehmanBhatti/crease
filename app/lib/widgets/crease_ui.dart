@@ -250,22 +250,40 @@ class CreaseTeamBadge extends StatelessWidget {
   }
 
   static final _wsRe = RegExp(r'\s+');
+  static final _leadingEdgeNoiseRe = RegExp(r'^[^\p{L}\p{N}]+', unicode: true);
+  static final _suffixes = {'jr', 'jr.', 'sr', 'sr.', 'ii', 'iii', 'iv', 'v'};
 
-  String get _initials {
-    final parts = name
-        .trim()
-        .split(_wsRe)
-        .where((p) => p.isNotEmpty)
-        .toList();
-    if (parts.isEmpty) return '?';
-    if (parts.length == 1) {
-      final word = parts.first;
-      return word.length >= 2
-          ? word.substring(0, 2).toUpperCase()
-          : word.toUpperCase();
+  /// Grapheme-safe monogram extractor that never splits UTF-16 surrogate pairs
+  /// (e.g. `'🏏 Lahore'` -> `'LA'`, `'🦊 Fox'` -> `'FO'`, `'🏏'` -> `'🏏'`).
+  static String safeMonogram(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '?';
+    final rawParts =
+        trimmed.split(_wsRe).where((p) => p.isNotEmpty).toList();
+    final cleanParts = <String>[];
+    for (final part in rawParts) {
+      final stripped = part.replaceFirst(_leadingEdgeNoiseRe, '');
+      if (stripped.isNotEmpty) {
+        cleanParts.add(stripped);
+      }
     }
-    return (parts.first[0] + parts[1][0]).toUpperCase();
+    if (cleanParts.isEmpty) {
+      return trimmed.characters.first;
+    }
+    if (cleanParts.length > 2 &&
+        _suffixes.contains(cleanParts.last.toLowerCase())) {
+      cleanParts.removeLast();
+    }
+    if (cleanParts.length == 1) {
+      final chars = cleanParts.first.characters;
+      return chars.take(2).toString().toUpperCase();
+    }
+    return (cleanParts.first.characters.first +
+            cleanParts[1].characters.first)
+        .toUpperCase();
   }
+
+  String get _initials => safeMonogram(name);
 
   @override
   Widget build(BuildContext context) {
@@ -351,21 +369,7 @@ class CreasePlayerAvatar extends StatelessWidget {
     return hash % CreaseTeamBadge._lightPalettes.length;
   }
 
-  String get _initials {
-    final parts = name
-        .trim()
-        .split(CreaseTeamBadge._wsRe)
-        .where((p) => p.isNotEmpty)
-        .toList();
-    if (parts.isEmpty) return '?';
-    if (parts.length == 1) {
-      final word = parts.first;
-      return word.length >= 2
-          ? word.substring(0, 2).toUpperCase()
-          : word.toUpperCase();
-    }
-    return (parts.first[0] + parts[1][0]).toUpperCase();
-  }
+  String get _initials => CreaseTeamBadge.safeMonogram(name);
 
   @override
   Widget build(BuildContext context) {

@@ -74,6 +74,59 @@ class _ScorecardOversTabState extends State<ScorecardOversTab> {
     return '$ballNo · $bowler to $batter · $outcome';
   }
 
+  Widget _buildSelectedBallCard(
+    BuildContext context,
+    OverSummary ov,
+    int selectedIndex,
+    BallEvent selectedBall,
+  ) {
+    final c = context.crease;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: selectedBall.isWicket
+            ? c.wicketRedSoft
+            : (selectedBall.runsOffBat == 4 || selectedBall.runsOffBat == 6)
+                ? c.pitchGreenSoft
+                : c.surfaceKey,
+        borderRadius: BorderRadius.circular(CreaseRadius.badge),
+        border: Border.all(
+          color: selectedBall.isWicket
+              ? c.wicketRed.withValues(alpha: 0.28)
+              : c.hairlineSubtle,
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              _describeBall(ov, selectedIndex, selectedBall),
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: selectedBall.isWicket ? c.wicketRed : c.inkPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
+          ),
+          if (widget.onEditBall != null) ...[
+            const SizedBox(width: 8),
+            TextButton.icon(
+              onPressed: () => widget.onEditBall!(selectedBall),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: const Size(0, 32),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              icon: const Icon(Icons.edit_outlined, size: 14),
+              label: const Text('Edit'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
@@ -136,6 +189,7 @@ class _ScorecardOversTabState extends State<ScorecardOversTab> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Expanded(
+                            flex: 3,
                             child: Text(
                               'Over ${ov.overNumber} · ${ov.bowler}',
                               maxLines: 1,
@@ -144,14 +198,27 @@ class _ScorecardOversTabState extends State<ScorecardOversTab> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            '${ov.runsInOver} run${ov.runsInOver == 1 ? '' : 's'}${ov.wicketsInOver > 0 ? ' · ${ov.wicketsInOver} wkt' : ''}',
-                            style:
-                                Theme.of(context).textTheme.labelMedium?.copyWith(
-                                      color: ov.wicketsInOver > 0
-                                          ? c.wicketRed
-                                          : c.inkSecondary,
-                                    ),
+                          Flexible(
+                            flex: 2,
+                            child: Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: AlignmentDirectional.centerEnd,
+                                child: Text(
+                                  '${ov.runsInOver} run${ov.runsInOver == 1 ? '' : 's'}${ov.wicketsInOver > 0 ? ' · ${ov.wicketsInOver} wkt${ov.wicketsInOver == 1 ? '' : 's'}' : ''}',
+                                  maxLines: 1,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelMedium
+                                      ?.copyWith(
+                                        color: ov.wicketsInOver > 0
+                                            ? c.wicketRed
+                                            : c.inkSecondary,
+                                      ),
+                                ),
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -184,81 +251,30 @@ class _ScorecardOversTabState extends State<ScorecardOversTab> {
                             ),
                         ],
                       ),
-                      AnimatedSize(
-                        duration: disableAnimations
-                            ? Duration.zero
-                            : const Duration(milliseconds: 180),
-                        curve: Curves.easeOutCubic,
-                        alignment: Alignment.topCenter,
-                        child: selectedBall != null
-                            ? Container(
-                                width: double.infinity,
-                                margin: const EdgeInsets.only(top: 10),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: selectedBall.isWicket
-                                      ? c.wicketRedSoft
-                                      : (selectedBall.runsOffBat == 4 ||
-                                              selectedBall.runsOffBat == 6)
-                                          ? c.pitchGreenSoft
-                                          : c.surfaceKey,
-                                  borderRadius:
-                                      BorderRadius.circular(CreaseRadius.badge),
-                                  border: Border.all(
-                                    color: selectedBall.isWicket
-                                        ? c.wicketRed.withValues(alpha: 0.28)
-                                        : c.hairlineSubtle,
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        _describeBall(
-                                          ov,
-                                          selectedIndex,
-                                          selectedBall,
-                                        ),
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelMedium
-                                            ?.copyWith(
-                                              color: selectedBall.isWicket
-                                                  ? c.wicketRed
-                                                  : c.inkPrimary,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                      ),
-                                    ),
-                                    if (widget.onEditBall != null) ...[
-                                      const SizedBox(width: 8),
-                                      TextButton.icon(
-                                        onPressed: () =>
-                                            widget.onEditBall!(selectedBall),
-                                        style: TextButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 4,
-                                          ),
-                                          minimumSize: const Size(0, 32),
-                                          tapTargetSize:
-                                              MaterialTapTargetSize.shrinkWrap,
-                                        ),
-                                        icon: const Icon(
-                                          Icons.edit_outlined,
-                                          size: 14,
-                                        ),
-                                        label: const Text('Edit'),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              )
-                            : const SizedBox.shrink(),
-                      ),
+                      if (disableAnimations)
+                        if (selectedBall != null)
+                          _buildSelectedBallCard(
+                            context,
+                            ov,
+                            selectedIndex,
+                            selectedBall,
+                          )
+                        else
+                          const SizedBox.shrink()
+                      else
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 180),
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: selectedBall != null
+                              ? _buildSelectedBallCard(
+                                  context,
+                                  ov,
+                                  selectedIndex,
+                                  selectedBall,
+                                )
+                              : const SizedBox.shrink(),
+                        ),
                       for (final w in wickets)
                         if (w.id != _selectedBallId &&
                             w.dismissalSummary(widget.state.resolvedPlayerNames) !=

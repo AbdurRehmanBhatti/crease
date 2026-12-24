@@ -466,7 +466,7 @@ class _TournamentFixturesTabState extends State<TournamentFixturesTab> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Knockout stage · ${overview.knockoutFixtures.length} matches',
+                          'Knockout stage · ${overview.knockoutFixtures.length} match${overview.knockoutFixtures.length == 1 ? '' : 'es'}',
                           style: Theme.of(context).textTheme.titleSmall,
                         ),
                         const SizedBox(height: 2),
@@ -618,14 +618,20 @@ class _TournamentFixturesTabState extends State<TournamentFixturesTab> {
                       color:
                           _teamFilter != null ? c.pitchGreen : c.inkSecondary,
                     ),
-                    label: Text(
-                      _teamFilter ?? 'All teams',
-                      style: TextStyle(
-                        color:
-                            _teamFilter != null ? c.pitchGreen : c.inkPrimary,
-                        fontWeight: _teamFilter != null
-                            ? FontWeight.w700
-                            : FontWeight.w500,
+                    label: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 160),
+                      child: Text(
+                        _teamFilter ?? 'All teams',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: _teamFilter != null
+                              ? c.pitchGreen
+                              : c.inkPrimary,
+                          fontWeight: _teamFilter != null
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
                       ),
                     ),
                     backgroundColor:

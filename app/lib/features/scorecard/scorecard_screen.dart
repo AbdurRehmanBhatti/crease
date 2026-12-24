@@ -852,6 +852,10 @@ class _ScorecardScreenState extends State<ScorecardScreen>
     final crr = activeInn.legalBalls > 0
         ? (activeInn.totalRuns * 6.0 / activeInn.legalBalls).toStringAsFixed(2)
         : null;
+    final showAppBarCrr = crr != null &&
+        isLiveMatch &&
+        MediaQuery.sizeOf(context).width >= 360 &&
+        MediaQuery.textScalerOf(context).scale(14) <= 18;
 
     return Scaffold(
       backgroundColor: c.ground,
@@ -885,6 +889,7 @@ class _ScorecardScreenState extends State<ScorecardScreen>
                     ),
                     child: Text(
                       'FINAL',
+                      maxLines: 1,
                       style: Theme.of(context).textTheme.labelMedium?.copyWith(
                             fontSize: 10,
                             fontWeight: FontWeight.w800,
@@ -908,7 +913,7 @@ class _ScorecardScreenState extends State<ScorecardScreen>
                     ),
                     const SizedBox(width: 6),
                   ],
-                  Flexible(
+                  Expanded(
                     child: Text(
                       activeInn.battingTeam,
                       maxLines: 1,
@@ -920,44 +925,58 @@ class _ScorecardScreenState extends State<ScorecardScreen>
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    activeInn.scoreText,
-                    style: creaseNumeralStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: c.heroInkPrimary,
+                  Flexible(
+                    flex: 0,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            activeInn.scoreText,
+                            maxLines: 1,
+                            style: creaseNumeralStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: c.heroInkPrimary,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            '(${activeInn.oversText})',
+                            maxLines: 1,
+                            style: creaseNumeralStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w500,
+                              color: c.heroInkSecondary,
+                            ),
+                          ),
+                          if (showAppBarCrr) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: c.heroAccentGreen.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                'CRR $crr',
+                                maxLines: 1,
+                                style: creaseNumeralStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: c.heroAccentGreen,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 5),
-                  Text(
-                    '(${activeInn.oversText})',
-                    style: creaseNumeralStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
-                      color: c.heroInkSecondary,
-                    ),
-                  ),
-                  if (crr != null && isLiveMatch) ...[
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: c.heroAccentGreen.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        'CRR $crr',
-                        style: creaseNumeralStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: c.heroAccentGreen,
-                        ),
-                      ),
-                    ),
-                  ],
                 ],
               ),
         actions: [

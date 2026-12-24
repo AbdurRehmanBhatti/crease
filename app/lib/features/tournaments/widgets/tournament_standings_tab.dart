@@ -91,6 +91,7 @@ class TournamentStandingsTab extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
+                      flex: 3,
                       child: Text(
                         overview.leagueComplete
                             ? 'League stage complete'
@@ -102,28 +103,41 @@ class TournamentStandingsTab extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     if (overview.qualifiersCount > 0)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: overview.knockoutsUnlocked
-                              ? c.pitchGreenSoft
-                              : c.pillMutedBg,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          overview.knockoutsUnlocked
-                              ? 'Knockouts live'
-                              : 'Top ${overview.qualifiersCount} qualify',
-                          style:
-                              Theme.of(context).textTheme.labelMedium?.copyWith(
-                                    fontSize: 11,
-                                    color: overview.knockoutsUnlocked
-                                        ? c.pitchGreen
-                                        : c.inkPrimary,
-                                  ),
+                      Flexible(
+                        flex: 2,
+                        child: Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: overview.knockoutsUnlocked
+                                    ? c.pitchGreenSoft
+                                    : c.pillMutedBg,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                overview.knockoutsUnlocked
+                                    ? 'Knockouts live'
+                                    : 'Top ${overview.qualifiersCount} qualify',
+                                maxLines: 1,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelMedium
+                                    ?.copyWith(
+                                      fontSize: 11,
+                                      color: overview.knockoutsUnlocked
+                                          ? c.pitchGreen
+                                          : c.inkPrimary,
+                                    ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                   ],
@@ -170,10 +184,16 @@ class TournamentStandingsTab extends StatelessWidget {
                       width: col.width,
                       child: Tooltip(
                         message: col.tip,
-                        child: Text(
-                          col.label,
-                          textAlign: TextAlign.end,
-                          style: Theme.of(context).textTheme.labelMedium,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: Text(
+                            col.label,
+                            maxLines: 1,
+                            softWrap: false,
+                            textAlign: TextAlign.end,
+                            style: Theme.of(context).textTheme.labelMedium,
+                          ),
                         ),
                       ),
                     ),
@@ -288,12 +308,18 @@ class _StandingsRowWidget extends StatelessWidget {
           ),
           SizedBox(
             width: 18,
-            child: Text(
-              '$rank',
-              style: creaseNumeralStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w700,
-                color: isQualified ? c.pitchGreen : c.inkSecondary,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                '$rank',
+                maxLines: 1,
+                softWrap: false,
+                style: creaseNumeralStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: isQualified ? c.pitchGreen : c.inkSecondary,
+                ),
               ),
             ),
           ),
@@ -325,61 +351,91 @@ class _StandingsRowWidget extends StatelessWidget {
           ),
           SizedBox(
             width: 24,
-            child: Text(
-              '${row.played}',
-              textAlign: TextAlign.end,
-              style: creaseNumeralStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: c.inkPrimary,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerEnd,
+              child: Text(
+                '${row.played}',
+                maxLines: 1,
+                softWrap: false,
+                textAlign: TextAlign.end,
+                style: creaseNumeralStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: c.inkPrimary,
+                ),
               ),
             ),
           ),
           SizedBox(
             width: 24,
-            child: Text(
-              '${row.won}',
-              textAlign: TextAlign.end,
-              style: creaseNumeralStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: c.inkPrimary,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerEnd,
+              child: Text(
+                '${row.won}',
+                maxLines: 1,
+                softWrap: false,
+                textAlign: TextAlign.end,
+                style: creaseNumeralStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: c.inkPrimary,
+                ),
               ),
             ),
           ),
           SizedBox(
             width: 24,
-            child: Text(
-              '${row.lost}',
-              textAlign: TextAlign.end,
-              style: creaseNumeralStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                color: c.inkSecondary,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerEnd,
+              child: Text(
+                '${row.lost}',
+                maxLines: 1,
+                softWrap: false,
+                textAlign: TextAlign.end,
+                style: creaseNumeralStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: c.inkSecondary,
+                ),
               ),
             ),
           ),
           SizedBox(
             width: 28,
-            child: Text(
-              '${row.points}',
-              textAlign: TextAlign.end,
-              style: creaseNumeralStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: c.inkPrimary,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerEnd,
+              child: Text(
+                '${row.points}',
+                maxLines: 1,
+                softWrap: false,
+                textAlign: TextAlign.end,
+                style: creaseNumeralStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: c.inkPrimary,
+                ),
               ),
             ),
           ),
           SizedBox(
             width: 48,
-            child: Text(
-              row.nrrText,
-              textAlign: TextAlign.end,
-              style: creaseNumeralStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-                color: nrrColor,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerEnd,
+              child: Text(
+                row.nrrText,
+                maxLines: 1,
+                softWrap: false,
+                textAlign: TextAlign.end,
+                style: creaseNumeralStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: nrrColor,
+                ),
               ),
             ),
           ),

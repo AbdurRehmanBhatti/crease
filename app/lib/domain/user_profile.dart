@@ -34,12 +34,31 @@ class UserProfile {
   String get effectiveName =>
       displayName.trim().isEmpty ? 'Crease Player' : displayName.trim();
 
+  static final _leadingNoiseRe = RegExp(r'^[^\p{L}\p{N}]+', unicode: true);
+  static final _wsRe = RegExp(r'\s+');
+  static final _suffixes = {'jr', 'jr.', 'sr', 'sr.', 'ii', 'iii', 'iv', 'v'};
+
   String get initials {
     final trimmed = displayName.trim();
     if (trimmed.isEmpty) return '';
-    final parts = trimmed.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
-    return (parts.first.substring(0, 1) + parts.last.substring(0, 1))
+    final rawParts = trimmed.split(_wsRe).where((p) => p.isNotEmpty).toList();
+    final cleanParts = <String>[];
+    for (final part in rawParts) {
+      final stripped = part.replaceFirst(_leadingNoiseRe, '');
+      if (stripped.isNotEmpty) cleanParts.add(stripped);
+    }
+    if (cleanParts.isEmpty) {
+      return trimmed.characters.first;
+    }
+    if (cleanParts.length > 2 &&
+        _suffixes.contains(cleanParts.last.toLowerCase())) {
+      cleanParts.removeLast();
+    }
+    if (cleanParts.length == 1) {
+      return cleanParts.first.characters.first.toUpperCase();
+    }
+    return (cleanParts.first.characters.first +
+            cleanParts.last.characters.first)
         .toUpperCase();
   }
 

@@ -104,15 +104,19 @@ class HomeMatchFilterRail extends StatelessWidget {
   final int completedCount;
   final ValueChanged<HomeMatchFilter> onSelected;
 
+  static String _fmtCount(int n) => n > 999 ? '999+' : '$n';
+
   String _chipLabel(HomeMatchFilter f) {
     return switch (f) {
       HomeMatchFilter.all => f.label,
       HomeMatchFilter.live =>
-        liveCount > 0 ? '${f.label} ($liveCount)' : f.label,
-      HomeMatchFilter.upcoming =>
-        upcomingCount > 0 ? '${f.label} ($upcomingCount)' : f.label,
-      HomeMatchFilter.completed =>
-        completedCount > 0 ? '${f.label} ($completedCount)' : f.label,
+        liveCount > 0 ? '${f.label} (${_fmtCount(liveCount)})' : f.label,
+      HomeMatchFilter.upcoming => upcomingCount > 0
+          ? '${f.label} (${_fmtCount(upcomingCount)})'
+          : f.label,
+      HomeMatchFilter.completed => completedCount > 0
+          ? '${f.label} (${_fmtCount(completedCount)})'
+          : f.label,
     };
   }
 
@@ -162,12 +166,16 @@ class CompletedMonthGroupCard extends StatelessWidget {
           padding: const EdgeInsets.only(left: 2, bottom: 8),
           child: Row(
             children: [
-              Text(
-                monthLabel,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: c.inkSecondary,
-                      fontWeight: FontWeight.w700,
-                    ),
+              Flexible(
+                child: Text(
+                  monthLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: c.inkSecondary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
               ),
               const SizedBox(width: 6),
               Text(
@@ -244,42 +252,57 @@ class _CompletedMatchRow extends StatelessWidget {
             children: [
               // Compact meta strip: date · format · menu
               Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Text(
-                    dateText,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: c.inkSecondary,
-                          fontWeight: FontWeight.w600,
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          dateText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.labelSmall?.copyWith(
+                                    color: c.inkSecondary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                         ),
-                  ),
-                  const SizedBox(width: 7),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 1.5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: c.pillMutedBg,
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    child: Text(
-                      cfg.formatLabel,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                            fontSize: 10,
-                            color: c.inkPrimary,
-                            fontWeight: FontWeight.w700,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1.5,
                           ),
+                          decoration: BoxDecoration(
+                            color: c.pillMutedBg,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            cfg.formatLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(
+                                  fontSize: 10,
+                                  color: c.inkPrimary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                        ),
+                        if (sum.unsyncedCount > 0)
+                          Icon(
+                            Icons.cloud_off_rounded,
+                            size: 12,
+                            color: c.inkSecondary,
+                          ),
+                      ],
                     ),
                   ),
-                  if (sum.unsyncedCount > 0) ...[
-                    const SizedBox(width: 6),
-                    Icon(
-                      Icons.cloud_off_rounded,
-                      size: 12,
-                      color: c.inkSecondary,
-                    ),
-                  ],
-                  const Spacer(),
+                  const SizedBox(width: 4),
                   CreaseMenuButton<String>(
                     compact: true,
                     icon: Icons.more_horiz_rounded,
@@ -397,6 +420,7 @@ class _CompactScoreLine extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Expanded(
+          flex: 3,
           child: Text(
             teamName,
             maxLines: 1,
@@ -407,23 +431,42 @@ class _CompactScoreLine extends StatelessWidget {
                 ),
           ),
         ),
-        if (oversText != null) ...[
-          Text(
-            oversText!,
-            style: creaseNumeralStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: c.inkSecondary,
+        const SizedBox(width: 8),
+        Flexible(
+          flex: 2,
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerEnd,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (oversText != null) ...[
+                    Text(
+                      oversText!,
+                      maxLines: 1,
+                      style: creaseNumeralStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: c.inkSecondary,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Text(
+                    scoreText,
+                    maxLines: 1,
+                    style: creaseNumeralStyle(
+                      fontSize: 15.5,
+                      fontWeight:
+                          emphasized ? FontWeight.w700 : FontWeight.w600,
+                      color: textColor,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-        ],
-        Text(
-          scoreText,
-          style: creaseNumeralStyle(
-            fontSize: 15.5,
-            fontWeight: emphasized ? FontWeight.w700 : FontWeight.w600,
-            color: textColor,
           ),
         ),
       ],

@@ -554,7 +554,8 @@ class CreaseNowScoringPill extends StatelessWidget {
                 Expanded(
                   child: Row(
                     children: [
-                      Flexible(
+                      Expanded(
+                        flex: 3,
                         child: Text(
                           teamName,
                           maxLines: 1,
@@ -567,22 +568,36 @@ class CreaseNowScoringPill extends StatelessWidget {
                                   ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        scoreText,
-                        style: creaseNumeralStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: c.heroInkPrimary,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        '($oversText)',
-                        style: creaseNumeralStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: c.heroInkSecondary,
+                      const SizedBox(width: 6),
+                      Flexible(
+                        flex: 2,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                scoreText,
+                                maxLines: 1,
+                                style: creaseNumeralStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: c.heroInkPrimary,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '($oversText)',
+                                maxLines: 1,
+                                style: creaseNumeralStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  color: c.heroInkSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],

@@ -38,59 +38,96 @@ class HomeUpcomingMatchCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Icon(Icons.event_rounded, size: 14, color: c.pitchGreen),
-                const SizedBox(width: 6),
-                Text(
-                  scheduledAt != null
-                      ? MatchConfig.formatScheduledCompact(scheduledAt)
-                      : 'Scheduled',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: c.pitchGreen,
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: c.pillMutedBg,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    cfg.formatLabel,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          fontSize: 10.5,
-                          color: c.inkPrimary,
-                          fontWeight: FontWeight.w700,
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.event_rounded,
+                              size: 14,
+                              color: c.pitchGreen,
+                            ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                scheduledAt != null
+                                    ? MatchConfig.formatScheduledCompact(
+                                        scheduledAt,
+                                      )
+                                    : 'Scheduled',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelMedium
+                                    ?.copyWith(
+                                      color: c.pitchGreen,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                            ),
+                          ],
                         ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.pillMutedBg,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            cfg.formatLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelMedium
+                                ?.copyWith(
+                                  fontSize: 10.5,
+                                  color: c.inkPrimary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                        ),
+                        if (cfg.isPublicLive)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: c.pitchGreenSoft,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              'Public',
+                              maxLines: 1,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelMedium
+                                  ?.copyWith(
+                                    fontSize: 10,
+                                    color: c.pitchGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-                if (cfg.isPublicLive) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: c.pitchGreenSoft,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      'Public',
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                            fontSize: 10,
-                            color: c.pitchGreen,
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                  ),
-                ],
-                const Spacer(),
+                const SizedBox(width: 4),
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   tooltip: 'Share schedule poster',
@@ -207,22 +244,29 @@ class HomeUpcomingMatchCard extends StatelessWidget {
               child: Row(
                 children: [
                   if (scheduledAt != null)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: c.surfaceKey,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: c.hairlineSubtle),
-                      ),
-                      child: Text(
-                        MatchConfig.formatCountdownChip(scheduledAt),
-                        style: creaseNumeralStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: c.inkPrimary,
+                    Flexible(
+                      flex: 0,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.surfaceKey,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: c.hairlineSubtle),
+                          ),
+                          child: Text(
+                            MatchConfig.formatCountdownChip(scheduledAt),
+                            maxLines: 1,
+                            style: creaseNumeralStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: c.inkPrimary,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -320,116 +364,164 @@ class HomeMatchScoreCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                if (isActiveLive) ...[
-                  CreaseLiveDot(size: 7, color: accentGreen),
-                  const SizedBox(width: 6),
-                  Text(
-                    'LIVE',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: accentGreen,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.7,
-                          fontSize: 11,
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (isActiveLive)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              CreaseLiveDot(size: 7, color: accentGreen),
+                              const SizedBox(width: 6),
+                              Text(
+                                'LIVE',
+                                maxLines: 1,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelMedium
+                                    ?.copyWith(
+                                      color: accentGreen,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 0.7,
+                                      fontSize: 11,
+                                    ),
+                              ),
+                            ],
+                          )
+                        else if (isStaleLive)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.pause_circle_outline_rounded,
+                                size: 13.5,
+                                color: secondaryInk,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'PAUSED',
+                                maxLines: 1,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelMedium
+                                    ?.copyWith(
+                                      color: secondaryInk,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.6,
+                                      fontSize: 11,
+                                    ),
+                              ),
+                            ],
+                          )
+                        else
+                          Text(
+                            isBreak ? 'Innings break' : 'Final',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelMedium
+                                ?.copyWith(
+                                  color: secondaryInk,
+                                ),
+                          ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: chipBg,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            match.config.formatLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelMedium
+                                ?.copyWith(
+                                  fontSize: 10.5,
+                                  color: primaryInk,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
                         ),
-                  ),
-                ] else if (isStaleLive) ...[
-                  Icon(
-                    Icons.pause_circle_outline_rounded,
-                    size: 13.5,
-                    color: secondaryInk,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    'PAUSED',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: secondaryInk,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.6,
-                          fontSize: 11,
-                        ),
-                  ),
-                ] else
-                  Text(
-                    isBreak ? 'Innings break' : 'Final',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: secondaryInk,
-                        ),
-                  ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: chipBg,
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    match.config.formatLabel,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          fontSize: 10.5,
-                          color: primaryInk,
-                          fontWeight: FontWeight.w700,
-                        ),
+                        if (isStaleLive)
+                          Text(
+                            _idleAgeLabel(
+                              sum.lastActivityAt ?? match.config.createdAt,
+                            ),
+                            maxLines: 1,
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelMedium
+                                ?.copyWith(
+                                  fontSize: 11,
+                                  color: secondaryInk,
+                                ),
+                          ),
+                        if (match.config.isPublicLive)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isHero
+                                  ? accentGreen.withValues(alpha: 0.18)
+                                  : c.pitchGreenSoft,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              'Public',
+                              maxLines: 1,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .labelMedium
+                                  ?.copyWith(
+                                    fontSize: 10,
+                                    color: accentGreen,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                          ),
+                        if (sum.unsyncedCount > 0)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.cloud_off_rounded,
+                                size: 13,
+                                color: secondaryInk,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Offline',
+                                maxLines: 1,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelMedium
+                                    ?.copyWith(
+                                      fontSize: 11,
+                                      color: secondaryInk,
+                                    ),
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-                if (isStaleLive) ...[
-                  const SizedBox(width: 6),
-                  Text(
-                    _idleAgeLabel(sum.lastActivityAt ?? match.config.createdAt),
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          fontSize: 11,
-                          color: secondaryInk,
-                        ),
-                  ),
-                ],
-                if (match.config.isPublicLive) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isHero
-                          ? accentGreen.withValues(alpha: 0.18)
-                          : c.pitchGreenSoft,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      'Public',
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                            fontSize: 10,
-                            color: accentGreen,
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                  ),
-                ],
-                const Spacer(),
-                if (sum.unsyncedCount > 0) ...[
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.cloud_off_rounded,
-                        size: 13,
-                        color: secondaryInk,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Offline',
-                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                              fontSize: 11,
-                              color: secondaryInk,
-                            ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(width: 2),
-                ],
+                const SizedBox(width: 2),
                 CreaseMenuButton<String>(
                   compact: true,
                   iconSize: 18,
@@ -593,6 +685,7 @@ class _TeamScoreRow extends StatelessWidget {
         ),
         const SizedBox(width: 10),
         Expanded(
+          flex: 3,
           child: Text(
             teamName,
             maxLines: 1,
@@ -604,32 +697,52 @@ class _TeamScoreRow extends StatelessWidget {
                 ),
           ),
         ),
-        const SizedBox(width: 10),
-        if (score != null) ...[
-          Text(
-            overs,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: secondaryInk,
-                  fontSize: 12,
-                ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            score!,
-            style: creaseNumeralStyle(
-              fontSize: onDarkHero ? 22 : 21,
-              fontWeight: FontWeight.w700,
-              color: nameColor,
+        const SizedBox(width: 8),
+        Flexible(
+          flex: 2,
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerEnd,
+              child: score != null
+                  ? Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(
+                          overs,
+                          maxLines: 1,
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: secondaryInk,
+                                    fontSize: 12,
+                                  ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          score!,
+                          maxLines: 1,
+                          style: creaseNumeralStyle(
+                            fontSize: onDarkHero ? 22 : 21,
+                            fontWeight: FontWeight.w700,
+                            color: nameColor,
+                          ),
+                        ),
+                      ],
+                    )
+                  : Text(
+                      overs,
+                      maxLines: 1,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: secondaryInk,
+                            fontSize: 12.5,
+                          ),
+                    ),
             ),
           ),
-        ] else
-          Text(
-            overs,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: secondaryInk,
-                  fontSize: 12.5,
-                ),
-          ),
+        ),
       ],
     );
   }

@@ -86,7 +86,14 @@ class _LiveCreaseCardState extends State<LiveCreaseCard> {
                 Expanded(
                   child: Row(
                     children: [
-                      Text('Batter', style: headerStyle),
+                      Flexible(
+                        child: Text(
+                          'Batter',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: headerStyle,
+                        ),
+                      ),
                       if (!widget.isLastManStanding) ...[
                         const SizedBox(width: 4),
                         AnimatedRotation(
@@ -187,7 +194,14 @@ class _LiveCreaseCardState extends State<LiveCreaseCard> {
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             child: Row(
               children: [
-                Expanded(child: Text('Bowler', style: headerStyle)),
+                Expanded(
+                  child: Text(
+                    'Bowler',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: headerStyle,
+                  ),
+                ),
                 _ColHeader('O', width: 32, style: headerStyle),
                 _ColHeader('M', width: 26, style: headerStyle),
                 _ColHeader('R', width: 30, style: headerStyle),
@@ -452,7 +466,17 @@ class _ColHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       width: width,
-      child: Text(text, textAlign: TextAlign.right, style: style),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerEnd,
+        child: Text(
+          text,
+          maxLines: 1,
+          softWrap: false,
+          textAlign: TextAlign.right,
+          style: style,
+        ),
+      ),
     );
   }
 }
@@ -475,13 +499,19 @@ class _NumCell extends StatelessWidget {
     final c = context.crease;
     return SizedBox(
       width: width,
-      child: Text(
-        text,
-        textAlign: TextAlign.right,
-        style: creaseNumeralStyle(
-          fontSize: 14,
-          fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
-          color: muted ? c.inkSecondary : c.inkPrimary,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: AlignmentDirectional.centerEnd,
+        child: Text(
+          text,
+          maxLines: 1,
+          softWrap: false,
+          textAlign: TextAlign.right,
+          style: creaseNumeralStyle(
+            fontSize: 14,
+            fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+            color: muted ? c.inkSecondary : c.inkPrimary,
+          ),
         ),
       ),
     );

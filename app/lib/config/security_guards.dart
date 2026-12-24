@@ -1,6 +1,11 @@
+import 'dart:typed_data';
+
 /// Shared client-side input validation and security helpers.
 class CreaseSecurity {
   CreaseSecurity._();
+
+  /// Maximum allowed avatar / team logo payload size (2 MiB).
+  static const int maxAvatarBytes = 2 * 1024 * 1024;
 
   static final RegExp _uuidRegex = RegExp(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
@@ -18,6 +23,57 @@ class CreaseSecurity {
   static bool isValidUuid(String? value) {
     if (value == null) return false;
     return _uuidRegex.hasMatch(value.trim());
+  }
+
+  /// Inspects leading magic bytes and returns a safe raster image MIME type
+  /// (`image/jpeg`, `image/png`, or `image/webp`), or `null` for any other
+  /// payload (including SVG, HTML, scripts, or truncated headers).
+  static String? detectImageMimeType(Uint8List bytes) {
+    if (bytes.length >= 3 &&
+        bytes[0] == 0xFF &&
+        bytes[1] == 0xD8 &&
+        bytes[2] == 0xFF) {
+      return 'image/jpeg';
+    }
+    if (bytes.length >= 8 &&
+        bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4E &&
+        bytes[3] == 0x47 &&
+        bytes[4] == 0x0D &&
+        bytes[5] == 0x0A &&
+        bytes[6] == 0x1A &&
+        bytes[7] == 0x0A) {
+      return 'image/png';
+    }
+    if (bytes.length >= 12 &&
+        bytes[0] == 0x52 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x46 &&
+        bytes[8] == 0x57 &&
+        bytes[9] == 0x45 &&
+        bytes[10] == 0x42 &&
+        bytes[11] == 0x50) {
+      return 'image/webp';
+    }
+    return null;
+  }
+
+  /// Validates an avatar/logo upload payload against size cap and magic bytes.
+  /// Returns the verified MIME type or throws an [ArgumentError].
+  static String validateAvatarUpload(Uint8List bytes) {
+    if (bytes.isEmpty) {
+      throw ArgumentError('Image file is empty.');
+    }
+    if (bytes.length > maxAvatarBytes) {
+      throw ArgumentError('Image must be 2 MB or smaller.');
+    }
+    final mime = detectImageMimeType(bytes);
+    if (mime == null) {
+      throw ArgumentError('Only JPG, PNG, and WebP images are supported.');
+    }
+    return mime;
   }
 
   /// Validates an image URL against Crease's trusted HTTPS host allowlist.

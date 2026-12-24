@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:crease/config/app_links.dart';
 import 'package:crease/config/security_guards.dart';
 import 'package:crease/domain/team_profile.dart';
@@ -109,5 +111,32 @@ void main() {
       'is_claimed': false,
     });
     expect(unclaimed.isLinked, isFalse);
+  });
+
+  test('CreaseSecurity.validateAvatarUpload enforces magic bytes and 2 MB cap', () {
+    final jpg = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10]);
+    final png = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+    final webp = Uint8List.fromList([
+      0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+    ]);
+    final svg = Uint8List.fromList('<svg onload="alert(1)"></svg>'.codeUnits);
+    final html = Uint8List.fromList('<html><script></script></html>'.codeUnits);
+
+    expect(CreaseSecurity.validateAvatarUpload(jpg), 'image/jpeg');
+    expect(CreaseSecurity.validateAvatarUpload(png), 'image/png');
+    expect(CreaseSecurity.validateAvatarUpload(webp), 'image/webp');
+
+    expect(() => CreaseSecurity.validateAvatarUpload(Uint8List(0)), throwsArgumentError);
+    expect(() => CreaseSecurity.validateAvatarUpload(svg), throwsArgumentError);
+    expect(() => CreaseSecurity.validateAvatarUpload(html), throwsArgumentError);
+
+    final oversizedJpg = Uint8List(CreaseSecurity.maxAvatarBytes + 1)
+      ..[0] = 0xFF
+      ..[1] = 0xD8
+      ..[2] = 0xFF;
+    expect(
+      () => CreaseSecurity.validateAvatarUpload(oversizedJpg),
+      throwsArgumentError,
+    );
   });
 }

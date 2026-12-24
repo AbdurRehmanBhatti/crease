@@ -683,6 +683,7 @@ class LocalEventStore {
   }
 
   Future<String> uploadProfileAvatar(Uint8List bytes) async {
+    final contentType = CreaseSecurity.validateAvatarUpload(bytes);
     final client = Supabase.instance.client;
     final uid = requireSignedInUserId();
     if (!CreaseSecurity.isValidUuid(uid)) {
@@ -692,8 +693,8 @@ class LocalEventStore {
     await client.storage.from('avatars').uploadBinary(
           path,
           bytes,
-          fileOptions: const FileOptions(
-            contentType: 'image/jpeg',
+          fileOptions: FileOptions(
+            contentType: contentType,
             upsert: true,
           ),
         );
@@ -705,6 +706,7 @@ class LocalEventStore {
     if (!CreaseSecurity.isValidUuid(teamId)) {
       throw ArgumentError('Invalid team ID.');
     }
+    final contentType = CreaseSecurity.validateAvatarUpload(bytes);
     final client = Supabase.instance.client;
     final uid = requireSignedInUserId();
     if (!CreaseSecurity.isValidUuid(uid)) {
@@ -714,8 +716,8 @@ class LocalEventStore {
     await client.storage.from('avatars').uploadBinary(
           path,
           bytes,
-          fileOptions: const FileOptions(
-            contentType: 'image/jpeg',
+          fileOptions: FileOptions(
+            contentType: contentType,
             upsert: true,
           ),
         );

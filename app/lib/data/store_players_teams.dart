@@ -1099,6 +1099,7 @@ extension LocalEventStorePlayersTeams on LocalEventStore {
     int limit = 15,
     Set<String> excludeIds = const {},
     bool dedupeByName = true,
+    void Function()? onError,
   }) async {
     final clean = query.trim();
     if (clean.length < 2) return const [];
@@ -1137,6 +1138,7 @@ extension LocalEventStorePlayersTeams on LocalEventStore {
       }
       return results;
     } catch (_) {
+      onError?.call();
       return const [];
     }
   }
@@ -1182,6 +1184,7 @@ extension LocalEventStorePlayersTeams on LocalEventStore {
     String query, {
     int limit = 12,
     Set<String> excludeTeamIds = const {},
+    void Function()? onError,
   }) async {
     final clean = query.trim();
     if (clean.length < 2) return const [];
@@ -1229,6 +1232,7 @@ extension LocalEventStorePlayersTeams on LocalEventStore {
       }
       return out;
     } catch (_) {
+      onError?.call();
       return const [];
     }
   }

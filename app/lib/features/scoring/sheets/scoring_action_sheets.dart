@@ -36,355 +36,359 @@ Future<String?> showNextBowlerSheet(
   String? title,
   String? placeholderFallback,
   Future<void> Function(String bowlerName)? onConfirm,
-}) async {
-  final controller = TextEditingController();
-  final rosterSet = <String>{
-    if (config != null)
-      for (final id in config.rosterIdsForSide(innings.bowlingSide))
-        config.resolvePlayerName(id, playerNamesById),
-    ...innings.bowlers.map((b) => b.name),
+}) {
+  return showCreaseSheet<String>(
+    context: context,
+    builder: (_) => _NextBowlerSheetBody(
+      innings: innings,
+      config: config,
+      playerNamesById: playerNamesById,
+      title: title,
+      placeholderFallback: placeholderFallback,
+      onConfirm: onConfirm,
+    ),
+  );
+}
+
+class _NextBowlerSheetBody extends StatefulWidget {
+  const _NextBowlerSheetBody({
+    required this.innings,
+    required this.config,
+    required this.playerNamesById,
+    required this.title,
+    required this.placeholderFallback,
+    required this.onConfirm,
+  });
+
+  final DerivedInningsState innings;
+  final MatchConfig? config;
+  final Map<String, String> playerNamesById;
+  final String? title;
+  final String? placeholderFallback;
+  final Future<void> Function(String bowlerName)? onConfirm;
+
+  @override
+  State<_NextBowlerSheetBody> createState() => _NextBowlerSheetBodyState();
+}
+
+class _NextBowlerSheetBodyState extends State<_NextBowlerSheetBody> {
+  final _controller = TextEditingController();
+  bool _saving = false;
+  String? _savingName;
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
-    ..removeWhere((n) => n.trim().isEmpty)
-    ..remove(innings.currentBowler);
-  final availableBowlers = rosterSet.toList();
-  final maxOvers = config?.maxOversPerBowler;
-  final eligibleBowlers = <String>[];
-  final quotaReachedBowlers = <String>[];
-  for (final name in availableBowlers) {
-    final stats = innings.bowlerByName(name);
-    if (maxOvers != null && stats.legalBalls >= maxOvers * 6) {
-      quotaReachedBowlers.add(name);
-    } else {
-      eligibleBowlers.add(name);
+
+  Future<void> _submitPick(String name) async {
+    final clean = name.trim();
+    if (clean.isEmpty || _saving) return;
+    HapticFeedback.selectionClick();
+    if (widget.onConfirm == null) {
+      Navigator.pop(context, clean);
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _saving = true;
+      _savingName = clean;
+      _errorText = null;
+    });
+    try {
+      await widget.onConfirm!(clean);
+      if (mounted) Navigator.pop(context, clean);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _savingName = null;
+          _errorText = 'Could not update bowler. Please try again.';
+        });
+      }
     }
   }
 
-  String bowlerChipLabel(String name) {
-    final stats = innings.bowlerByName(name);
-    if (stats.legalBalls == 0) return name;
-    if (maxOvers != null) return '$name · ${stats.oversText}/$maxOvers';
-    return '$name · ${stats.oversText}';
-  }
+  @override
+  Widget build(BuildContext context) {
+    final c = context.crease;
+    final innings = widget.innings;
+    final config = widget.config;
+    final maxOvers = config?.maxOversPerBowler;
+    final rosterSet = <String>{
+      if (config != null)
+        for (final id in config.rosterIdsForSide(innings.bowlingSide))
+          config.resolvePlayerName(id, widget.playerNamesById),
+      ...innings.bowlers.map((b) => b.name),
+    }
+      ..removeWhere((n) => n.trim().isEmpty)
+      ..remove(innings.currentBowler);
+    final availableBowlers = rosterSet.toList();
+    final eligibleBowlers = <String>[];
+    final quotaReachedBowlers = <String>[];
+    for (final name in availableBowlers) {
+      final stats = innings.bowlerByName(name);
+      if (maxOvers != null && stats.legalBalls >= maxOvers * 6) {
+        quotaReachedBowlers.add(name);
+      } else {
+        eligibleBowlers.add(name);
+      }
+    }
 
-  var saving = false;
-  String? savingName;
-  String? errorText;
+    String bowlerChipLabel(String name) {
+      final stats = innings.bowlerByName(name);
+      if (stats.legalBalls == 0) return name;
+      if (maxOvers != null) return '$name · ${stats.oversText}/$maxOvers';
+      return '$name · ${stats.oversText}';
+    }
 
-  try {
-    return await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        final c = ctx.crease;
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            Future<void> submitPick(String name) async {
-              final clean = name.trim();
-              if (clean.isEmpty || saving) return;
-              HapticFeedback.selectionClick();
-              if (onConfirm == null) {
-                Navigator.pop(ctx, clean);
-                return;
-              }
-              FocusScope.of(ctx).unfocus();
-              setModalState(() {
-                saving = true;
-                savingName = clean;
-                errorText = null;
-              });
-              try {
-                await onConfirm(clean);
-                if (ctx.mounted) Navigator.pop(ctx, clean);
-              } catch (_) {
-                if (ctx.mounted) {
-                  setModalState(() {
-                    saving = false;
-                    savingName = null;
-                    errorText = 'Could not update bowler. Please try again.';
-                  });
-                }
-              }
-            }
-
-            return PopScope(
-              canPop: !saving,
-              child: Padding(
-                padding: EdgeInsets.only(
-                  bottom: MediaQuery.of(ctx).viewInsets.bottom,
+    return PopScope(
+      canPop: !_saving,
+      child: AbsorbPointer(
+        absorbing: _saving,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              CreaseSheetHeader(
+                title: widget.title ??
+                    'Select next bowler · ${innings.bowlingTeam}',
+              ),
+              const SizedBox(height: 12),
+              if (eligibleBowlers.isNotEmpty) ...[
+                Text(
+                  maxOvers != null
+                      ? 'Available bowlers (max $maxOvers ov each)'
+                      : 'Available bowlers',
+                  style: Theme.of(context).textTheme.labelMedium,
                 ),
-                child: GlassSurface(
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(24)),
-                  fillColor: c.surfaceSheet,
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-                  child: AbsorbPointer(
-                    absorbing: saving,
-                    child: SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          CreaseSheetHeader(
-                            title: title ??
-                                'Select next bowler · ${innings.bowlingTeam}',
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final name in eligibleBowlers)
+                      Opacity(
+                        opacity: _saving && _savingName != name ? 0.45 : 1,
+                        child: ActionChip(
+                          avatar: _saving && _savingName == name
+                              ? SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: c.pitchGreen,
+                                  ),
+                                )
+                              : null,
+                          label: Text(bowlerChipLabel(name)),
+                          backgroundColor: _saving && _savingName == name
+                              ? c.pitchGreenSoft
+                              : c.surfaceKey,
+                          side: BorderSide(
+                            color: c.pitchGreen,
+                            width: 1,
                           ),
-                          const SizedBox(height: 12),
-                          if (eligibleBowlers.isNotEmpty) ...[
-                            Text(
-                              maxOvers != null
-                                  ? 'Available bowlers (max $maxOvers ov each)'
-                                  : 'Available bowlers',
-                              style: Theme.of(ctx).textTheme.labelMedium,
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final name in eligibleBowlers)
-                                  Opacity(
-                                    opacity:
-                                        saving && savingName != name ? 0.45 : 1,
-                                    child: ActionChip(
-                                      avatar: saving && savingName == name
-                                          ? SizedBox(
-                                              width: 14,
-                                              height: 14,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                                color: c.pitchGreen,
-                                              ),
-                                            )
-                                          : null,
-                                      label: Text(bowlerChipLabel(name)),
-                                      backgroundColor:
-                                          saving && savingName == name
-                                              ? c.pitchGreenSoft
-                                              : c.surfaceKey,
-                                      side: BorderSide(
-                                        color: c.pitchGreen,
-                                        width: 1,
-                                      ),
-                                      labelStyle: TextStyle(
-                                        color: c.inkPrimary,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                      onPressed: () => submitPick(name),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                          ],
-                          if (quotaReachedBowlers.isNotEmpty &&
-                              maxOvers != null) ...[
-                            Text(
-                              'Quota complete ($maxOvers ov max)',
-                              style: Theme.of(ctx)
-                                  .textTheme
-                                  .labelMedium
-                                  ?.copyWith(color: c.wicketRed),
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final name in quotaReachedBowlers)
-                                  Opacity(
-                                    opacity:
-                                        saving && savingName != name ? 0.45 : 1,
-                                    child: ActionChip(
-                                      avatar: saving && savingName == name
-                                          ? SizedBox(
-                                              width: 14,
-                                              height: 14,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                                color: c.wicketRed,
-                                              ),
-                                            )
-                                          : null,
-                                      label: Text(bowlerChipLabel(name)),
-                                      backgroundColor: c.wicketRedSoft
-                                          .withValues(alpha: 0.45),
-                                      side: BorderSide(
-                                        color:
-                                            c.wicketRed.withValues(alpha: 0.45),
-                                        width: 1,
-                                      ),
-                                      labelStyle: TextStyle(
-                                        color: c.wicketRed,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                      onPressed: () async {
-                                        final allow = await showDialog<bool>(
-                                          context: ctx,
-                                          builder: (dCtx) => AlertDialog(
-                                            title: const Text(
-                                              'Bowler quota reached',
-                                            ),
-                                            content: Text(
-                                              '$name has already bowled $maxOvers of $maxOvers overs. Allow them to bowl another over anyway?',
-                                            ),
-                                            actions: [
-                                              TextButton(
-                                                onPressed: () =>
-                                                    Navigator.pop(dCtx, false),
-                                                child: const Text('Cancel'),
-                                              ),
-                                              FilledButton(
-                                                onPressed: () =>
-                                                    Navigator.pop(dCtx, true),
-                                                child:
-                                                    const Text('Bowl anyway'),
-                                              ),
-                                            ],
-                                          ),
-                                        );
-                                        if (allow == true && ctx.mounted) {
-                                          await submitPick(name);
-                                        }
-                                      },
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                          ],
-                          // Show who just bowled as muted/disabled so it's clear why they can't bowl back-to-back overs
-                          if (innings.legalBalls > 0 &&
-                              innings.currentBowler.isNotEmpty) ...[
-                            Text(
-                              'Bowled previous over',
-                              style: Theme.of(ctx).textTheme.labelMedium,
-                            ),
-                            const SizedBox(height: 6),
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: Opacity(
-                                opacity: 0.45,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 7,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: c.pillMutedBg,
-                                    borderRadius: BorderRadius.circular(10),
-                                    border: Border.all(color: c.hairline),
-                                  ),
-                                  child: Text(
-                                    '${innings.currentBowler} · ${innings.bowlerByName(innings.currentBowler).figuresText}',
-                                    style: Theme.of(ctx).textTheme.labelMedium,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                          ],
-                          TextField(
-                            controller: controller,
-                            enabled: !saving,
-                            maxLength: 48,
-                            textCapitalization: TextCapitalization.words,
-                            decoration: InputDecoration(
-                              hintText: '+ Add new bowler',
-                              counterText: '',
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                              ),
-                            ),
-                            onSubmitted: (val) => submitPick(val),
+                          labelStyle: TextStyle(
+                            color: c.inkPrimary,
+                            fontWeight: FontWeight.w500,
                           ),
-                          if (errorText != null) ...[
-                            const SizedBox(height: 8),
-                            Text(
-                              errorText!,
-                              style: Theme.of(ctx)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
+                          onPressed: () => _submitPick(name),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (quotaReachedBowlers.isNotEmpty && maxOvers != null) ...[
+                Text(
+                  'Quota complete ($maxOvers ov max)',
+                  style: Theme.of(context)
+                      .textTheme
+                      .labelMedium
+                      ?.copyWith(color: c.wicketRed),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final name in quotaReachedBowlers)
+                      Opacity(
+                        opacity: _saving && _savingName != name ? 0.45 : 1,
+                        child: ActionChip(
+                          avatar: _saving && _savingName == name
+                              ? SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
                                     color: c.wicketRed,
-                                    fontWeight: FontWeight.w600,
                                   ),
-                            ),
-                          ],
-                          const SizedBox(height: 14),
-                          ValueListenableBuilder<TextEditingValue>(
-                            valueListenable: controller,
-                            builder: (_, val, _) {
-                              final trimmed = val.text.trim();
-                              final isSavingCustom =
-                                  saving && savingName == trimmed;
-                              return FilledButton(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: c.pitchGreen,
-                                  foregroundColor: c.onPitchGreen,
-                                  disabledBackgroundColor: isSavingCustom
-                                      ? c.pitchGreen
-                                      : null,
-                                  disabledForegroundColor: isSavingCustom
-                                      ? c.onPitchGreen
-                                      : null,
-                                  minimumSize: const Size.fromHeight(48),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                ),
-                                onPressed: (trimmed.isEmpty || saving)
-                                    ? null
-                                    : () => submitPick(trimmed),
-                                child: isSavingCustom
-                                    ? Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          SizedBox(
-                                            width: 16,
-                                            height: 16,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                              color: c.onPitchGreen,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 10),
-                                          const Text('Applying bowler…'),
-                                        ],
-                                      )
-                                    : const Text('Add & select bowler'),
-                              );
-                            },
+                                )
+                              : null,
+                          label: Text(bowlerChipLabel(name)),
+                          backgroundColor:
+                              c.wicketRedSoft.withValues(alpha: 0.45),
+                          side: BorderSide(
+                            color: c.wicketRed.withValues(alpha: 0.45),
+                            width: 1,
                           ),
-                          if (placeholderFallback != null) ...[
-                            const SizedBox(height: 6),
-                            TextButton(
-                              onPressed: saving
-                                  ? null
-                                  : () => submitPick(placeholderFallback),
-                              child: Text(
-                                saving && savingName == placeholderFallback
-                                    ? 'Applying…'
-                                    : 'Skip & use "$placeholderFallback"',
-                                style: TextStyle(color: c.inkSecondary),
+                          labelStyle: TextStyle(
+                            color: c.wicketRed,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          onPressed: () async {
+                            final allow = await showDialog<bool>(
+                              context: context,
+                              builder: (dCtx) => AlertDialog(
+                                title: const Text('Bowler quota reached'),
+                                content: Text(
+                                  '$name has already bowled $maxOvers of $maxOvers overs. Allow them to bowl another over anyway?',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(dCtx, false),
+                                    child: const Text('Cancel'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () => Navigator.pop(dCtx, true),
+                                    child: const Text('Bowl anyway'),
+                                  ),
+                                ],
                               ),
-                            ),
-                          ],
-                        ],
+                            );
+                            if (allow == true && mounted) {
+                              await _submitPick(name);
+                            }
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+              ],
+              // Show who just bowled as muted/disabled so it's clear why they can't bowl back-to-back overs
+              if (innings.legalBalls > 0 &&
+                  innings.currentBowler.isNotEmpty) ...[
+                Text(
+                  'Bowled previous over',
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+                const SizedBox(height: 6),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Opacity(
+                    opacity: 0.45,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.pillMutedBg,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: c.hairline),
+                      ),
+                      child: Text(
+                        '${innings.currentBowler} · ${innings.bowlerByName(innings.currentBowler).figuresText}',
+                        style: Theme.of(context).textTheme.labelMedium,
                       ),
                     ),
                   ),
                 ),
+                const SizedBox(height: 14),
+              ],
+              TextField(
+                controller: _controller,
+                enabled: !_saving,
+                maxLength: 48,
+                textCapitalization: TextCapitalization.words,
+                decoration: InputDecoration(
+                  hintText: '+ Add new bowler',
+                  counterText: '',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                onSubmitted: _submitPick,
               ),
-            );
-          },
-        );
-      },
+              if (_errorText != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _errorText!,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: c.wicketRed,
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _controller,
+                builder: (_, val, _) {
+                  final trimmed = val.text.trim();
+                  final isSavingCustom = _saving && _savingName == trimmed;
+                  return FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: c.pitchGreen,
+                      foregroundColor: c.onPitchGreen,
+                      disabledBackgroundColor:
+                          isSavingCustom ? c.pitchGreen : null,
+                      disabledForegroundColor:
+                          isSavingCustom ? c.onPitchGreen : null,
+                      minimumSize: const Size.fromHeight(48),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: (trimmed.isEmpty || _saving)
+                        ? null
+                        : () => _submitPick(trimmed),
+                    child: isSavingCustom
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: c.onPitchGreen,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              const Text('Applying bowler…'),
+                            ],
+                          )
+                        : const Text('Add & select bowler'),
+                  );
+                },
+              ),
+              if (widget.placeholderFallback != null) ...[
+                const SizedBox(height: 6),
+                TextButton(
+                  onPressed: _saving
+                      ? null
+                      : () => _submitPick(widget.placeholderFallback!),
+                  child: Text(
+                    _saving && _savingName == widget.placeholderFallback
+                        ? 'Applying…'
+                        : 'Skip & use "${widget.placeholderFallback}"',
+                    style: TextStyle(color: c.inkSecondary),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
-  } finally {
-    Future<void>.delayed(const Duration(milliseconds: 500), controller.dispose);
   }
 }
 
@@ -396,16 +400,19 @@ Future<int?> showExtrasRunsSheet(BuildContext context, ExtraType type) {
     _ => [1, 2, 3, 4],
   };
 
-  return showModalBottomSheet<int>(
+  return showCreaseSheet<int>(
     context: context,
-    backgroundColor: Colors.transparent,
+    isScrollControlled: false,
+    wrapInGlass: false,
     builder: (ctx) {
       final c = ctx.crease;
       return GlassSurface(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         fillColor: c.surfaceSheet,
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-        child: Column(
+        child: SafeArea(
+          top: false,
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -480,6 +487,7 @@ Future<int?> showExtrasRunsSheet(BuildContext context, ExtraType type) {
               ),
           ],
         ),
+        ),
       );
     },
   );
@@ -489,322 +497,316 @@ Future<WicketSheetResult?> showRecordWicketSheet(
   BuildContext context,
   DerivedMatchState state, {
   WicketType initialType = WicketType.caught,
-}) async {
-  final inn = state.activeInnings;
-  WicketType selectedType =
-      inn.isFreeHit && initialType != WicketType.retiredHurt
-          ? WicketType.runOut
-          : initialType;
-  ExtraType deliveryExtra = ExtraType.none;
-  int completedRuns = 0;
-  String dismissed = inn.striker;
-  String? selectedFielder;
-  final customFielderCtrl = TextEditingController();
-
-  final fieldingRoster = (<String>{
-    for (final id in state.config.rosterIdsForSide(inn.bowlingSide))
-      state.resolvedPlayerNames[id] ?? '',
-    ...inn.bowlers.map((b) => b.name),
-  }..removeWhere((n) => n.trim().isEmpty))
-      .toList();
-
-  try {
-    return await showModalBottomSheet<WicketSheetResult>(
+}) {
+  return showCreaseSheet<WicketSheetResult>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (ctx) {
-      final c = ctx.crease;
-      return StatefulBuilder(
-        builder: (ctx, setModalState) {
-          final needsFielder = selectedType == WicketType.caught ||
-              selectedType == WicketType.runOut ||
-              selectedType == WicketType.stumped;
-          final canPickBatter = !inn.isLastManStanding &&
-              (selectedType == WicketType.runOut ||
-                  selectedType == WicketType.retiredHurt);
-          final canHaveExtra = selectedType == WicketType.stumped ||
-              selectedType == WicketType.runOut ||
-              selectedType == WicketType.hitWicket;
-          return Padding(
-            padding:
-                EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-            child: GlassSurface(
-              borderRadius:
-                  const BorderRadius.vertical(top: Radius.circular(24)),
-              fillColor: c.surfaceSheet,
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    CreaseSheetHeader(
-                      title: selectedType == WicketType.retiredHurt
-                          ? 'Retire batter (hurt)'
-                          : 'Record wicket',
+    builder: (_) => _RecordWicketSheetBody(
+      state: state,
+      initialType: initialType,
+    ),
+  );
+}
+
+class _RecordWicketSheetBody extends StatefulWidget {
+  const _RecordWicketSheetBody({
+    required this.state,
+    required this.initialType,
+  });
+
+  final DerivedMatchState state;
+  final WicketType initialType;
+
+  @override
+  State<_RecordWicketSheetBody> createState() => _RecordWicketSheetBodyState();
+}
+
+class _RecordWicketSheetBodyState extends State<_RecordWicketSheetBody> {
+  final _customFielderCtrl = TextEditingController();
+  late WicketType _selectedType;
+  ExtraType _deliveryExtra = ExtraType.none;
+  int _completedRuns = 0;
+  late String _dismissed;
+  String? _selectedFielder;
+
+  @override
+  void initState() {
+    super.initState();
+    final inn = widget.state.activeInnings;
+    _selectedType =
+        inn.isFreeHit && widget.initialType != WicketType.retiredHurt
+            ? WicketType.runOut
+            : widget.initialType;
+    _dismissed = inn.striker;
+  }
+
+  @override
+  void dispose() {
+    _customFielderCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.crease;
+    final state = widget.state;
+    final inn = state.activeInnings;
+    final fieldingRoster = (<String>{
+      for (final id in state.config.rosterIdsForSide(inn.bowlingSide))
+        state.resolvedPlayerNames[id] ?? '',
+      ...inn.bowlers.map((b) => b.name),
+    }..removeWhere((n) => n.trim().isEmpty))
+        .toList();
+
+    final needsFielder = _selectedType == WicketType.caught ||
+        _selectedType == WicketType.runOut ||
+        _selectedType == WicketType.stumped;
+    final canPickBatter = !inn.isLastManStanding &&
+        (_selectedType == WicketType.runOut ||
+            _selectedType == WicketType.retiredHurt);
+    final canHaveExtra = _selectedType == WicketType.stumped ||
+        _selectedType == WicketType.runOut ||
+        _selectedType == WicketType.hitWicket;
+
+    const primaryTypes = [
+      WicketType.caught,
+      WicketType.bowled,
+      WicketType.lbw,
+      WicketType.runOut,
+    ];
+    final isRareSelected = !primaryTypes.contains(_selectedType);
+
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CreaseSheetHeader(
+            title: _selectedType == WicketType.retiredHurt
+                ? 'Retire batter (hurt)'
+                : 'Record wicket',
+          ),
+          if (inn.isFreeHit && _selectedType != WicketType.retiredHurt) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: c.pitchGreenSoft,
+                borderRadius: BorderRadius.circular(CreaseRadius.control - 2),
+                border: Border.all(
+                  color: c.pitchGreen.withValues(alpha: 0.35),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.bolt_rounded, size: 16, color: c.pitchGreen),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      'Free hit delivery · Only Run out counts as out',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: c.pitchGreen,
+                            fontWeight: FontWeight.w600,
+                          ),
                     ),
-                    if (inn.isFreeHit &&
-                        selectedType != WicketType.retiredHurt) ...[
-                      const SizedBox(height: 10),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: c.pitchGreenSoft,
-                          borderRadius:
-                              BorderRadius.circular(CreaseRadius.control - 2),
-                          border: Border.all(
-                            color: c.pitchGreen.withValues(alpha: 0.35),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.bolt_rounded,
-                              size: 16,
-                              color: c.pitchGreen,
-                            ),
-                            const SizedBox(width: 7),
-                            Expanded(
-                              child: Text(
-                                'Free hit delivery · Only Run out counts as out',
-                                style: Theme.of(ctx)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.copyWith(
-                                      color: c.pitchGreen,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 12),
-                    StatefulBuilder(
-                      builder: (ctx, setTypeState) {
-                        const primaryTypes = [
-                          WicketType.caught,
-                          WicketType.bowled,
-                          WicketType.lbw,
-                          WicketType.runOut,
-                        ];
-                        final isRareSelected =
-                            !primaryTypes.contains(selectedType);
-                        return _WicketTypePicker(
-                          selectedType: selectedType,
-                          initiallyExpanded: isRareSelected,
-                          onSelect: (wt) => setModalState(() {
-                            selectedType = wt;
-                            if (wt != WicketType.stumped &&
-                                wt != WicketType.runOut &&
-                                wt != WicketType.hitWicket) {
-                              deliveryExtra = ExtraType.none;
-                            } else if (wt != WicketType.runOut &&
-                                deliveryExtra == ExtraType.noBall) {
-                              deliveryExtra = ExtraType.none;
-                            }
-                            if (wt != WicketType.runOut) {
-                              completedRuns = 0;
-                            }
-                          }),
-                        );
-                      },
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          _WicketTypePicker(
+            selectedType: _selectedType,
+            initiallyExpanded: isRareSelected,
+            onSelect: (wt) => setState(() {
+              _selectedType = wt;
+              if (wt != WicketType.runOut && wt != WicketType.retiredHurt) {
+                _dismissed = inn.striker;
+              }
+              if (wt != WicketType.caught &&
+                  wt != WicketType.runOut &&
+                  wt != WicketType.stumped) {
+                _selectedFielder = null;
+                _customFielderCtrl.clear();
+              }
+              if (wt != WicketType.stumped &&
+                  wt != WicketType.runOut &&
+                  wt != WicketType.hitWicket) {
+                _deliveryExtra = ExtraType.none;
+              } else if (wt != WicketType.runOut &&
+                  _deliveryExtra == ExtraType.noBall) {
+                _deliveryExtra = ExtraType.none;
+              }
+              if (wt != WicketType.runOut) {
+                _completedRuns = 0;
+              }
+            }),
+          ),
+          if (canPickBatter) ...[
+            const SizedBox(height: 14),
+            CreaseSegmentedControl<String>(
+              items: [
+                (value: inn.striker, label: inn.striker, icon: null),
+                (value: inn.nonStriker, label: inn.nonStriker, icon: null),
+              ],
+              selected: _dismissed,
+              onChanged: (v) => setState(() => _dismissed = v),
+            ),
+          ],
+          if (canHaveExtra) ...[
+            const SizedBox(height: 14),
+            Text(
+              'Delivery type',
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final ex in [
+                  ExtraType.none,
+                  ExtraType.wide,
+                  if (_selectedType == WicketType.runOut) ExtraType.noBall,
+                ])
+                  ChoiceChip(
+                    label: Text(
+                      ex == ExtraType.none
+                          ? 'Fair ball'
+                          : '${ex.displayLabel} (+1)',
                     ),
-                    if (canPickBatter) ...[
-                      const SizedBox(height: 14),
-                      CreaseSegmentedControl<String>(
-                        items: [
-                          (value: inn.striker, label: inn.striker, icon: null),
-                          (
-                            value: inn.nonStriker,
-                            label: inn.nonStriker,
-                            icon: null,
-                          ),
-                        ],
-                        selected: dismissed,
-                        onChanged: (v) => setModalState(() => dismissed = v),
-                      ),
-                    ],
-                    if (canHaveExtra) ...[
-                      const SizedBox(height: 14),
-                      Text(
-                        'Delivery type',
-                        style: Theme.of(ctx).textTheme.labelMedium,
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          for (final ex in [
-                            ExtraType.none,
-                            ExtraType.wide,
-                            if (selectedType == WicketType.runOut)
-                              ExtraType.noBall,
-                          ])
-                            ChoiceChip(
-                              label: Text(
-                                ex == ExtraType.none
-                                    ? 'Fair ball'
-                                    : '${ex.displayLabel} (+1)',
-                              ),
-                              selected: deliveryExtra == ex,
-                              selectedColor: c.pitchGreen,
-                              checkmarkColor: c.onPitchGreen,
-                              labelStyle: TextStyle(
-                                color: deliveryExtra == ex
-                                    ? c.onPitchGreen
-                                    : c.inkPrimary,
-                                fontWeight: deliveryExtra == ex
-                                    ? FontWeight.w600
-                                    : FontWeight.w500,
-                              ),
-                              side: BorderSide(
-                                color: deliveryExtra == ex
-                                    ? c.pitchGreen
-                                    : c.hairline,
-                              ),
-                              onSelected: (_) =>
-                                  setModalState(() => deliveryExtra = ex),
-                            ),
-                        ],
-                      ),
-                    ],
-                    if (selectedType == WicketType.runOut) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        'Runs completed before run out',
-                        style: Theme.of(ctx).textTheme.labelMedium,
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          for (final r in [0, 1, 2, 3])
-                            ChoiceChip(
-                              label: Text('$r'),
-                              selected: completedRuns == r,
-                              selectedColor: c.pitchGreen,
-                              checkmarkColor: c.onPitchGreen,
-                              labelStyle: TextStyle(
-                                color: completedRuns == r
-                                    ? c.onPitchGreen
-                                    : c.inkPrimary,
-                              ),
-                              side: BorderSide(
-                                color: completedRuns == r
-                                    ? c.pitchGreen
-                                    : c.hairline,
-                              ),
-                              onSelected: (_) =>
-                                  setModalState(() => completedRuns = r),
-                            ),
-                        ],
-                      ),
-                    ],
-                    if (needsFielder) ...[
-                      const SizedBox(height: 14),
-                      Text(
-                        'Fielder · ${inn.bowlingTeam} (optional)',
-                        style: Theme.of(ctx).textTheme.labelMedium,
-                      ),
-                      if (fieldingRoster.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final player in fieldingRoster)
-                              ChoiceChip(
-                                label: Text(player),
-                                selected: selectedFielder == player,
-                                selectedColor: c.pitchGreen,
-                                checkmarkColor: c.onPitchGreen,
-                                labelStyle: TextStyle(
-                                  color: selectedFielder == player
-                                      ? c.onPitchGreen
-                                      : c.inkPrimary,
-                                  fontWeight: selectedFielder == player
-                                      ? FontWeight.w600
-                                      : FontWeight.w500,
-                                ),
-                                side: BorderSide(
-                                  color: selectedFielder == player
-                                      ? c.pitchGreen
-                                      : c.hairline,
-                                ),
-                                onSelected: (sel) => setModalState(() {
-                                  selectedFielder = sel ? player : null;
-                                  if (sel) customFielderCtrl.clear();
-                                }),
-                              ),
-                          ],
-                        ),
-                      ],
-                      const SizedBox(height: 10),
-                      TextField(
-                        controller: customFielderCtrl,
-                        maxLength: 48,
-                        textCapitalization: TextCapitalization.words,
-                        onChanged: (val) {
-                          if (val.trim().isNotEmpty &&
-                              selectedFielder != null) {
-                            setModalState(() => selectedFielder = null);
-                          }
-                        },
-                        decoration: InputDecoration(
-                          hintText: '+ Add new fielder (optional)',
-                          counterText: '',
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 18),
-                    FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: selectedType == WicketType.retiredHurt
-                            ? c.pitchGreen
-                            : c.wicketRed,
-                        foregroundColor: selectedType == WicketType.retiredHurt
+                    selected: _deliveryExtra == ex,
+                    selectedColor: c.pitchGreen,
+                    checkmarkColor: c.onPitchGreen,
+                    labelStyle: TextStyle(
+                      color:
+                          _deliveryExtra == ex ? c.onPitchGreen : c.inkPrimary,
+                      fontWeight: _deliveryExtra == ex
+                          ? FontWeight.w600
+                          : FontWeight.w500,
+                    ),
+                    side: BorderSide(
+                      color:
+                          _deliveryExtra == ex ? c.pitchGreen : c.hairline,
+                    ),
+                    onSelected: (_) => setState(() => _deliveryExtra = ex),
+                  ),
+              ],
+            ),
+          ],
+          if (_selectedType == WicketType.runOut) ...[
+            const SizedBox(height: 12),
+            Text(
+              'Runs completed before run out',
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final r in [0, 1, 2, 3])
+                  ChoiceChip(
+                    label: Text('$r'),
+                    selected: _completedRuns == r,
+                    selectedColor: c.pitchGreen,
+                    checkmarkColor: c.onPitchGreen,
+                    labelStyle: TextStyle(
+                      color:
+                          _completedRuns == r ? c.onPitchGreen : c.inkPrimary,
+                    ),
+                    side: BorderSide(
+                      color: _completedRuns == r ? c.pitchGreen : c.hairline,
+                    ),
+                    onSelected: (_) => setState(() => _completedRuns = r),
+                  ),
+              ],
+            ),
+          ],
+          if (needsFielder) ...[
+            const SizedBox(height: 14),
+            Text(
+              'Fielder · ${inn.bowlingTeam} (optional)',
+              style: Theme.of(context).textTheme.labelMedium,
+            ),
+            if (fieldingRoster.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final player in fieldingRoster)
+                    ChoiceChip(
+                      label: Text(player),
+                      selected: _selectedFielder == player,
+                      selectedColor: c.pitchGreen,
+                      checkmarkColor: c.onPitchGreen,
+                      labelStyle: TextStyle(
+                        color: _selectedFielder == player
                             ? c.onPitchGreen
-                            : c.onWicketRed,
-                        minimumSize: const Size.fromHeight(52),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
+                            : c.inkPrimary,
+                        fontWeight: _selectedFielder == player
+                            ? FontWeight.w600
+                            : FontWeight.w500,
                       ),
-                      onPressed: () => Navigator.pop(
-                        ctx,
-                        WicketSheetResult(
-                          wicketType: selectedType,
-                          deliveryExtra: deliveryExtra,
-                          completedRuns: completedRuns,
-                          dismissedBatter: dismissed,
-                          selectedFielder: selectedFielder,
-                          customFielder: customFielderCtrl.text.trim(),
-                        ),
+                      side: BorderSide(
+                        color: _selectedFielder == player
+                            ? c.pitchGreen
+                            : c.hairline,
                       ),
-                      child: const Text('Confirm wicket'),
+                      onSelected: (sel) => setState(() {
+                        _selectedFielder = sel ? player : null;
+                        if (sel) _customFielderCtrl.clear();
+                      }),
                     ),
-                  ],
+                ],
+              ),
+            ],
+            const SizedBox(height: 10),
+            TextField(
+              controller: _customFielderCtrl,
+              maxLength: 48,
+              textCapitalization: TextCapitalization.words,
+              onChanged: (val) {
+                if (val.trim().isNotEmpty && _selectedFielder != null) {
+                  setState(() => _selectedFielder = null);
+                }
+              },
+              decoration: InputDecoration(
+                hintText: '+ Add new fielder (optional)',
+                counterText: '',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
                 ),
               ),
             ),
-          );
-        },
-      );
-    },
-  );
-  } finally {
-    Future<void>.delayed(
-      const Duration(milliseconds: 500),
-      customFielderCtrl.dispose,
+          ],
+          const SizedBox(height: 18),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: _selectedType == WicketType.retiredHurt
+                  ? c.pitchGreen
+                  : c.wicketRed,
+              foregroundColor: _selectedType == WicketType.retiredHurt
+                  ? c.onPitchGreen
+                  : c.onWicketRed,
+              minimumSize: const Size.fromHeight(52),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            onPressed: () => Navigator.pop(
+              context,
+              WicketSheetResult(
+                wicketType: _selectedType,
+                deliveryExtra: _deliveryExtra,
+                completedRuns: _completedRuns,
+                dismissedBatter: _dismissed,
+                selectedFielder: _selectedFielder,
+                customFielder: _customFielderCtrl.text.trim(),
+              ),
+            ),
+            child: const Text('Confirm wicket'),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -815,292 +817,608 @@ Future<String?> showNextBatterSheet(
   String? title,
   String? placeholderFallback,
   Future<void> Function(String batterName)? onConfirm,
-}) async {
-  final inn = state.activeInnings;
-  final roster = <String>{
-    for (final id in state.config.rosterIdsForSide(inn.battingSide))
-      state.resolvedPlayerNames[id] ?? '',
-    ...inn.batters.map((b) => b.name),
-  }..removeWhere((n) => n.trim().isEmpty);
-  final rosterList = roster.toList();
+}) {
+  return showCreaseSheet<String>(
+    context: context,
+    builder: (_) => _NextBatterSheetBody(
+      state: state,
+      title: title,
+      placeholderFallback: placeholderFallback,
+      onConfirm: onConfirm,
+    ),
+  );
+}
 
-  final batterMap = {for (final b in inn.batters) b.name: b};
-  final unavailable = <String>{
-    for (final b in inn.batters)
-      if (b.isOut) b.name,
-    if (inn.striker.isNotEmpty) inn.striker,
-    if (inn.nonStriker.isNotEmpty) inn.nonStriker,
-  };
+class _NextBatterSheetBody extends StatefulWidget {
+  const _NextBatterSheetBody({
+    required this.state,
+    required this.title,
+    required this.placeholderFallback,
+    required this.onConfirm,
+  });
 
-  final availablePlayers =
-      rosterList.where((p) => !unavailable.contains(p)).toList();
-  final disabledPlayers =
-      rosterList.where((p) => unavailable.contains(p)).toList();
+  final DerivedMatchState state;
+  final String? title;
+  final String? placeholderFallback;
+  final Future<void> Function(String batterName)? onConfirm;
 
-  final newBatterCtrl = TextEditingController();
-  var saving = false;
-  String? savingName;
-  String? errorText;
+  @override
+  State<_NextBatterSheetBody> createState() => _NextBatterSheetBodyState();
+}
 
-  try {
-    return await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        final c = ctx.crease;
-        return StatefulBuilder(
-          builder: (ctx, setModalState) {
-            Future<void> submitPick(String name) async {
-              final clean = name.trim();
-              if (clean.isEmpty || saving) return;
-              HapticFeedback.selectionClick();
-              if (onConfirm == null) {
-                Navigator.pop(ctx, clean);
-                return;
-              }
-              FocusScope.of(ctx).unfocus();
-              setModalState(() {
-                saving = true;
-                savingName = clean;
-                errorText = null;
-              });
-              try {
-                await onConfirm(clean);
-                if (ctx.mounted) Navigator.pop(ctx, clean);
-              } catch (_) {
-                if (ctx.mounted) {
-                  setModalState(() {
-                    saving = false;
-                    savingName = null;
-                    errorText = 'Could not update batter. Please try again.';
-                  });
-                }
-              }
-            }
+class _NextBatterSheetBodyState extends State<_NextBatterSheetBody> {
+  final _newBatterCtrl = TextEditingController();
+  bool _saving = false;
+  String? _savingName;
+  String? _errorText;
 
-            return PopScope(
-              canPop: !saving,
-              child: Padding(
-                padding: EdgeInsets.only(
-                  bottom: MediaQuery.of(ctx).viewInsets.bottom,
+  @override
+  void dispose() {
+    _newBatterCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submitPick(String name) async {
+    final clean = name.trim();
+    if (clean.isEmpty || _saving) return;
+    HapticFeedback.selectionClick();
+    if (widget.onConfirm == null) {
+      Navigator.pop(context, clean);
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _saving = true;
+      _savingName = clean;
+      _errorText = null;
+    });
+    try {
+      await widget.onConfirm!(clean);
+      if (mounted) Navigator.pop(context, clean);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _savingName = null;
+          _errorText = 'Could not update batter. Please try again.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.crease;
+    final state = widget.state;
+    final inn = state.activeInnings;
+    final roster = <String>{
+      for (final id in state.config.rosterIdsForSide(inn.battingSide))
+        state.resolvedPlayerNames[id] ?? '',
+      ...inn.batters.map((b) => b.name),
+    }..removeWhere((n) => n.trim().isEmpty);
+    final rosterList = roster.toList();
+
+    final batterMap = {for (final b in inn.batters) b.name: b};
+    final unavailable = <String>{
+      for (final b in inn.batters)
+        if (b.isOut) b.name,
+      if (inn.striker.isNotEmpty) inn.striker,
+      if (inn.nonStriker.isNotEmpty) inn.nonStriker,
+    };
+
+    final availablePlayers =
+        rosterList.where((p) => !unavailable.contains(p)).toList();
+    final disabledPlayers =
+        rosterList.where((p) => unavailable.contains(p)).toList();
+
+    return PopScope(
+      canPop: !_saving,
+      child: AbsorbPointer(
+        absorbing: _saving,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              CreaseSheetHeader(
+                title:
+                    widget.title ?? 'Select next batter · ${inn.battingTeam}',
+              ),
+              const SizedBox(height: 12),
+              if (availablePlayers.isNotEmpty) ...[
+                Text(
+                  'Available squad',
+                  style: Theme.of(context).textTheme.labelMedium,
                 ),
-                child: GlassSurface(
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(24)),
-                  fillColor: c.surfaceSheet,
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-                  child: AbsorbPointer(
-                    absorbing: saving,
-                    child: SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Center(
-                            child: Container(
-                              width: 40,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                color: c.hairline,
-                                borderRadius: BorderRadius.circular(2),
-                              ),
-                            ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final player in availablePlayers)
+                      Opacity(
+                        opacity: _saving && _savingName != player ? 0.45 : 1,
+                        child: ActionChip(
+                          avatar: _saving && _savingName == player
+                              ? SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: c.pitchGreen,
+                                  ),
+                                )
+                              : null,
+                          label: Text(player),
+                          backgroundColor: _saving && _savingName == player
+                              ? c.pitchGreenSoft
+                              : c.surfaceKey,
+                          side: BorderSide(color: c.pitchGreen, width: 1),
+                          labelStyle: TextStyle(
+                            color: c.inkPrimary,
+                            fontWeight: FontWeight.w500,
                           ),
-                          const SizedBox(height: 14),
-                          Text(
-                            title ?? 'Select next batter · ${inn.battingTeam}',
-                            style: Theme.of(ctx).textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: 12),
-                          if (availablePlayers.isNotEmpty) ...[
-                            Text(
-                              'Available squad',
-                              style: Theme.of(ctx).textTheme.labelMedium,
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final player in availablePlayers)
-                                  Opacity(
-                                    opacity: saving && savingName != player
-                                        ? 0.45
-                                        : 1,
-                                    child: ActionChip(
-                                      avatar: saving && savingName == player
-                                          ? SizedBox(
-                                              width: 14,
-                                              height: 14,
-                                              child: CircularProgressIndicator(
-                                                strokeWidth: 2,
-                                                color: c.pitchGreen,
-                                              ),
-                                            )
-                                          : null,
-                                      label: Text(player),
-                                      backgroundColor:
-                                          saving && savingName == player
-                                              ? c.pitchGreenSoft
-                                              : c.surfaceKey,
-                                      side: BorderSide(
-                                        color: c.pitchGreen,
-                                        width: 1,
-                                      ),
-                                      labelStyle: TextStyle(
-                                        color: c.inkPrimary,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                      onPressed: () => submitPick(player),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 14),
-                          ],
-                          if (disabledPlayers.isNotEmpty) ...[
-                            Text(
-                              'Already batted',
-                              style: Theme.of(ctx).textTheme.labelMedium,
-                            ),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final player in disabledPlayers)
-                                  Opacity(
-                                    opacity: 0.45,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 8,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: c.pillMutedBg,
-                                        borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(color: c.hairline),
-                                      ),
-                                      child: Text(
-                                        () {
-                                          final stats = batterMap[player];
-                                          if (stats == null) return player;
-                                          if (!stats.isOut) {
-                                            return '$player · At crease';
-                                          }
-                                          return '$player · Out ${stats.runs} (${stats.balls})';
-                                        }(),
-                                        style: Theme.of(ctx)
-                                            .textTheme
-                                            .labelMedium,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            const SizedBox(height: 14),
-                          ],
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  controller: newBatterCtrl,
-                                  enabled: !saving,
-                                  maxLength: 48,
-                                  textCapitalization: TextCapitalization.words,
-                                  decoration: InputDecoration(
-                                    hintText: '+ Add new batter',
-                                    counterText: '',
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                  ),
-                                  onSubmitted: (val) => submitPick(val),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              ValueListenableBuilder<TextEditingValue>(
-                                valueListenable: newBatterCtrl,
-                                builder: (_, val, _) {
-                                  final trimmed = val.text.trim();
-                                  final isSavingCustom =
-                                      saving && savingName == trimmed;
-                                  return FilledButton(
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: c.pitchGreen,
-                                      foregroundColor: c.onPitchGreen,
-                                      disabledBackgroundColor: isSavingCustom
-                                          ? c.pitchGreen
-                                          : null,
-                                      disabledForegroundColor: isSavingCustom
-                                          ? c.onPitchGreen
-                                          : null,
-                                      minimumSize: const Size(72, 52),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(14),
-                                      ),
-                                    ),
-                                    onPressed: (trimmed.isEmpty || saving)
-                                        ? null
-                                        : () => submitPick(trimmed),
-                                    child: isSavingCustom
-                                        ? SizedBox(
-                                            width: 18,
-                                            height: 18,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                              color: c.onPitchGreen,
-                                            ),
-                                          )
-                                        : const Text('Add'),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                          if (errorText != null) ...[
-                            const SizedBox(height: 8),
-                            Text(
-                              errorText!,
-                              style: Theme.of(ctx)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
-                                    color: c.wicketRed,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                            ),
-                          ],
-                          if (placeholderFallback != null) ...[
-                            const SizedBox(height: 6),
-                            TextButton(
-                              onPressed: saving
-                                  ? null
-                                  : () => submitPick(placeholderFallback),
-                              child: Text(
-                                saving && savingName == placeholderFallback
-                                    ? 'Applying…'
-                                    : 'Skip & use "$placeholderFallback"',
-                                style: TextStyle(color: c.inkSecondary),
-                              ),
-                            ),
-                          ],
-                        ],
+                          onPressed: () => _submitPick(player),
+                        ),
                       ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+              ],
+              if (disabledPlayers.isNotEmpty) ...[
+                Text(
+                  'Already batted',
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final player in disabledPlayers)
+                      Opacity(
+                        opacity: 0.45,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.pillMutedBg,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: c.hairline),
+                          ),
+                          child: Text(
+                            () {
+                              final stats = batterMap[player];
+                              if (stats == null) return player;
+                              if (!stats.isOut) {
+                                return '$player · At crease';
+                              }
+                              return '$player · Out ${stats.runs} (${stats.balls})';
+                            }(),
+                            style: Theme.of(context).textTheme.labelMedium,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+              ],
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _newBatterCtrl,
+                      enabled: !_saving,
+                      maxLength: 48,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: InputDecoration(
+                        hintText: '+ Add new batter',
+                        counterText: '',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onSubmitted: _submitPick,
                     ),
                   ),
+                  const SizedBox(width: 10),
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _newBatterCtrl,
+                    builder: (_, val, _) {
+                      final trimmed = val.text.trim();
+                      final isSavingCustom = _saving && _savingName == trimmed;
+                      return FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: c.pitchGreen,
+                          foregroundColor: c.onPitchGreen,
+                          disabledBackgroundColor:
+                              isSavingCustom ? c.pitchGreen : null,
+                          disabledForegroundColor:
+                              isSavingCustom ? c.onPitchGreen : null,
+                          minimumSize: const Size(72, 52),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: (trimmed.isEmpty || _saving)
+                            ? null
+                            : () => _submitPick(trimmed),
+                        child: isSavingCustom
+                            ? SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: c.onPitchGreen,
+                                ),
+                              )
+                            : const Text('Add'),
+                      );
+                    },
+                  ),
+                ],
+              ),
+              if (_errorText != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _errorText!,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: c.wicketRed,
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+              ],
+              if (widget.placeholderFallback != null) ...[
+                const SizedBox(height: 6),
+                TextButton(
+                  onPressed: _saving
+                      ? null
+                      : () => _submitPick(widget.placeholderFallback!),
+                  child: Text(
+                    _saving && _savingName == widget.placeholderFallback
+                        ? 'Applying…'
+                        : 'Skip & use "${widget.placeholderFallback}"',
+                    style: TextStyle(color: c.inkSecondary),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Combined single-sheet opener setup (Striker + Non-striker + Bowler) so a
+/// scorer who skipped opening players in New Match isn't interrupted by 3
+/// consecutive modals before Ball 1.
+typedef OpeningPlayersResult = ({
+  String striker,
+  String? nonStriker,
+  String bowler,
+});
+
+Future<OpeningPlayersResult?> showOpeningPlayersSheet(
+  BuildContext context,
+  DerivedMatchState state, {
+  Future<void> Function(OpeningPlayersResult result)? onConfirm,
+}) {
+  return showCreaseSheet<OpeningPlayersResult>(
+    context: context,
+    maxHeightFraction: 0.86,
+    builder: (_) => _OpeningPlayersSheetBody(
+      state: state,
+      onConfirm: onConfirm,
+    ),
+  );
+}
+
+class _OpeningPlayersSheetBody extends StatefulWidget {
+  const _OpeningPlayersSheetBody({
+    required this.state,
+    this.onConfirm,
+  });
+
+  final DerivedMatchState state;
+  final Future<void> Function(OpeningPlayersResult result)? onConfirm;
+
+  @override
+  State<_OpeningPlayersSheetBody> createState() =>
+      _OpeningPlayersSheetBodyState();
+}
+
+class _OpeningPlayersSheetBodyState extends State<_OpeningPlayersSheetBody> {
+  late final TextEditingController _strikerCtrl;
+  late final TextEditingController _nonStrikerCtrl;
+  late final TextEditingController _bowlerCtrl;
+  bool _saving = false;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    final inn = widget.state.activeInnings;
+    _strikerCtrl = TextEditingController(text: inn.striker);
+    _nonStrikerCtrl = TextEditingController(text: inn.nonStriker);
+    _bowlerCtrl = TextEditingController(text: inn.currentBowler);
+  }
+
+  @override
+  void dispose() {
+    _strikerCtrl.dispose();
+    _nonStrikerCtrl.dispose();
+    _bowlerCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit({bool fillDefaults = false}) async {
+    if (_saving) return;
+    final isLastMan = widget.state.activeInnings.isLastManStanding;
+    var striker = _strikerCtrl.text.trim();
+    var nonStriker = _nonStrikerCtrl.text.trim();
+    var bowler = _bowlerCtrl.text.trim();
+    if (fillDefaults) {
+      if (striker.isEmpty) {
+        striker = nonStriker.toLowerCase() == 'batter 1'
+            ? 'Batter 2'
+            : 'Batter 1';
+      }
+      if (!isLastMan && nonStriker.isEmpty) {
+        nonStriker =
+            striker.toLowerCase() == 'batter 2' ? 'Batter 1' : 'Batter 2';
+      }
+      if (bowler.isEmpty) bowler = 'Bowler 1';
+    }
+    if (striker.isEmpty || (!isLastMan && nonStriker.isEmpty) || bowler.isEmpty) {
+      setState(() {
+        _errorText = isLastMan
+            ? 'Enter striker and bowler, or tap Quick start.'
+            : 'Enter both batters and opening bowler, or tap Quick start.';
+      });
+      return;
+    }
+    if (!isLastMan && striker.toLowerCase() == nonStriker.toLowerCase()) {
+      setState(() => _errorText = 'Striker and non-striker must be different.');
+      return;
+    }
+
+    HapticFeedback.selectionClick();
+    final result = (
+      striker: striker,
+      nonStriker: isLastMan ? null : nonStriker,
+      bowler: bowler,
+    );
+    if (widget.onConfirm == null) {
+      Navigator.pop(context, result);
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _saving = true;
+      _errorText = null;
+    });
+    try {
+      await widget.onConfirm!(result);
+      if (mounted) Navigator.pop(context, result);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _errorText = 'Could not save openers. Please try again.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.crease;
+    final state = widget.state;
+    final inn = state.activeInnings;
+    final isLastMan = inn.isLastManStanding;
+
+    final battingRoster = <String>{
+      for (final id in state.config.rosterIdsForSide(inn.battingSide))
+        state.resolvedPlayerNames[id] ?? '',
+    }..removeWhere((n) => n.trim().isEmpty);
+    final bowlingRoster = <String>{
+      for (final id in state.config.rosterIdsForSide(inn.bowlingSide))
+        state.resolvedPlayerNames[id] ?? '',
+    }..removeWhere((n) => n.trim().isEmpty);
+
+    final strikerLower = _strikerCtrl.text.trim().toLowerCase();
+    final nonStrikerLower = _nonStrikerCtrl.text.trim().toLowerCase();
+    final bowlerLower = _bowlerCtrl.text.trim().toLowerCase();
+
+    return PopScope(
+      canPop: !_saving,
+      child: AbsorbPointer(
+        absorbing: _saving,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              CreaseSheetHeader(
+                title: 'Set opening players',
+                subtitle:
+                    'Pick once and your tapped delivery records right away.',
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Striker · ${inn.battingTeam}',
+                style: Theme.of(context).textTheme.labelMedium,
+              ),
+              if (battingRoster.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final name in battingRoster)
+                      ChoiceChip(
+                        label: Text(name),
+                        selected: strikerLower == name.toLowerCase(),
+                        selectedColor: c.pitchGreen,
+                        labelStyle: TextStyle(
+                          color: strikerLower == name.toLowerCase()
+                              ? c.onPitchGreen
+                              : c.inkPrimary,
+                          fontSize: 12.5,
+                        ),
+                        onSelected: nonStrikerLower == name.toLowerCase()
+                            ? null
+                            : (_) => setState(() {
+                                  _strikerCtrl.text = name;
+                                  _errorText = null;
+                                }),
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 8),
+              TextField(
+                controller: _strikerCtrl,
+                maxLength: 48,
+                textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.next,
+                onChanged: (_) => setState(() => _errorText = null),
+                decoration: const InputDecoration(
+                  hintText: 'Striker name (e.g. Batter 1)',
+                  counterText: '',
                 ),
               ),
-            );
-          },
-        );
-      },
-    );
-  } finally {
-    Future<void>.delayed(
-      const Duration(milliseconds: 500),
-      newBatterCtrl.dispose,
+              if (!isLastMan) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Non-striker · ${inn.battingTeam}',
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+                if (battingRoster.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final name in battingRoster)
+                        ChoiceChip(
+                          label: Text(name),
+                          selected: nonStrikerLower == name.toLowerCase(),
+                          selectedColor: c.pitchGreen,
+                          labelStyle: TextStyle(
+                            color: nonStrikerLower == name.toLowerCase()
+                                ? c.onPitchGreen
+                                : c.inkPrimary,
+                            fontSize: 12.5,
+                          ),
+                          onSelected: strikerLower == name.toLowerCase()
+                              ? null
+                              : (_) => setState(() {
+                                    _nonStrikerCtrl.text = name;
+                                    _errorText = null;
+                                  }),
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _nonStrikerCtrl,
+                  maxLength: 48,
+                  textCapitalization: TextCapitalization.words,
+                  textInputAction: TextInputAction.next,
+                  onChanged: (_) => setState(() => _errorText = null),
+                  decoration: const InputDecoration(
+                    hintText: 'Non-striker name (e.g. Batter 2)',
+                    counterText: '',
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              Text(
+                'Opening bowler · ${inn.bowlingTeam}',
+                style: Theme.of(context).textTheme.labelMedium,
+              ),
+              if (bowlingRoster.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final name in bowlingRoster)
+                      ChoiceChip(
+                        label: Text(name),
+                        selected: bowlerLower == name.toLowerCase(),
+                        selectedColor: c.pitchGreen,
+                        labelStyle: TextStyle(
+                          color: bowlerLower == name.toLowerCase()
+                              ? c.onPitchGreen
+                              : c.inkPrimary,
+                          fontSize: 12.5,
+                        ),
+                        onSelected: (_) => setState(() {
+                          _bowlerCtrl.text = name;
+                          _errorText = null;
+                        }),
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 8),
+              TextField(
+                controller: _bowlerCtrl,
+                maxLength: 48,
+                textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.done,
+                onChanged: (_) => setState(() => _errorText = null),
+                onSubmitted: (_) => _submit(),
+                decoration: const InputDecoration(
+                  hintText: 'Opening bowler (e.g. Bowler 1)',
+                  counterText: '',
+                ),
+              ),
+              if (_errorText != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _errorText!,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: c.wicketRed,
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: _saving ? null : () => _submit(),
+                child: _saving
+                    ? SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: c.onPitchGreen,
+                        ),
+                      )
+                    : const Text('Confirm & record ball'),
+              ),
+              const SizedBox(height: 6),
+              TextButton(
+                onPressed:
+                    _saving ? null : () => _submit(fillDefaults: true),
+                child: Text(
+                  isLastMan
+                      ? 'Quick start (Batter 1 · Bowler 1)'
+                      : 'Quick start (Batter 1, Batter 2 · Bowler 1)',
+                  style: TextStyle(color: c.inkSecondary),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1200,10 +1518,9 @@ Future<EditBallResult?> showEditBallSheet(
       ? ball.extraType
       : ExtraType.none;
 
-  return showModalBottomSheet<EditBallResult>(
+  return showCreaseSheet<EditBallResult>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
+    wrapInGlass: false,
     builder: (ctx) {
       final c = ctx.crease;
       return StatefulBuilder(
@@ -1225,7 +1542,9 @@ Future<EditBallResult?> showEditBallSheet(
                 const BorderRadius.vertical(top: Radius.circular(24)),
             fillColor: c.surfaceSheet,
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-            child: SingleChildScrollView(
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1707,6 +2026,7 @@ Future<EditBallResult?> showEditBallSheet(
                   ),
                 ],
               ),
+            ),
             ),
           );
         },

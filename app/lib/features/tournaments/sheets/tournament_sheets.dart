@@ -37,10 +37,9 @@ Future<
   DateTime scheduledAt = defaultMatchScheduleDateTime();
   final venueCtrl = TextEditingController(text: tournament.location?.trim() ?? '');
 
-  final confirmed = await showModalBottomSheet<bool>(
+  final confirmed = await showCreaseSheet<bool>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
+    wrapInGlass: false,
     builder: (ctx) {
       final c = ctx.crease;
       return StatefulBuilder(
@@ -333,10 +332,9 @@ Future<
   DateTime scheduledAt = defaultMatchScheduleDateTime();
   final venueCtrl = TextEditingController(text: tournament.location?.trim() ?? '');
 
-  final confirmed = await showModalBottomSheet<bool>(
+  final confirmed = await showCreaseSheet<bool>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
+    wrapInGlass: false,
     builder: (ctx) {
       final c = ctx.crease;
       return StatefulBuilder(
@@ -670,10 +668,9 @@ Future<Map<String, List<String>>?> showAddTournamentTeamsSheet(
   Timer? searchDebounce;
   var searchSeq = 0;
 
-  final confirmed = await showModalBottomSheet<bool>(
+  final confirmed = await showCreaseSheet<bool>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
+    wrapInGlass: false,
     builder: (ctx) {
       final c = ctx.crease;
       final maxSheetHeight = MediaQuery.sizeOf(ctx).height * 0.78;
@@ -1079,10 +1076,9 @@ Future<void> showAddTournamentPlayersSheet(
   final workingRoster = List<String>.from(initialRoster);
   String? errorText;
 
-  await showModalBottomSheet<void>(
+  await showCreaseSheet<void>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
+    wrapInGlass: false,
     builder: (ctx) {
       final c = ctx.crease;
       return StatefulBuilder(
@@ -1471,7 +1467,7 @@ Future<bool> showDeleteTournamentDialog(
         FilledButton(
           style: FilledButton.styleFrom(
             backgroundColor: ctx.crease.wicketRed,
-            foregroundColor: Colors.white,
+            foregroundColor: ctx.crease.onWicketRed,
           ),
           onPressed: () => Navigator.pop(ctx, true),
           child: const Text('Delete'),
@@ -1501,7 +1497,7 @@ Future<bool> showRemoveTournamentTeamDialog(
         FilledButton(
           style: FilledButton.styleFrom(
             backgroundColor: ctx.crease.wicketRed,
-            foregroundColor: Colors.white,
+            foregroundColor: ctx.crease.onWicketRed,
           ),
           onPressed: () => Navigator.pop(ctx, true),
           child: const Text('Remove'),

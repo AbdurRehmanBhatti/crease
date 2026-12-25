@@ -50,6 +50,7 @@ class _ScorecardScreenState extends State<ScorecardScreen>
   bool _isRemoteLive = false;
   int _selectedInnings = 1;
   bool _userPickedInnings = false;
+  bool _chartScrubbing = false;
   RealtimeChannel? _realtimeChannel;
 
   @override
@@ -473,10 +474,9 @@ class _ScorecardScreenState extends State<ScorecardScreen>
     required bool hasAnyRoster,
   }) async {
     final selected = <String>{};
-    return showModalBottomSheet<List<String>>(
+    return showCreaseSheet<List<String>>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      wrapInGlass: false,
       builder: (ctx) {
         final c = ctx.crease;
         final maxHeight = MediaQuery.sizeOf(ctx).height * 0.72;
@@ -673,14 +673,12 @@ class _ScorecardScreenState extends State<ScorecardScreen>
     if (!mounted) return;
     await _load();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          next.isPublic
-              ? 'Fixture is now visible under Live · Upcoming'
-              : 'Fixture set to unlisted (link only)',
-        ),
-      ),
+    showCreaseToast(
+      context,
+      next.isPublic
+          ? 'Fixture is now visible under Live · Upcoming'
+          : 'Fixture set to unlisted (link only)',
+      icon: next.isPublic ? Icons.public_rounded : Icons.link_rounded,
     );
   }
 
@@ -1018,6 +1016,9 @@ class _ScorecardScreenState extends State<ScorecardScreen>
             Expanded(
               child: TabBarView(
                 controller: _tabController,
+                physics: _chartScrubbing
+                    ? const NeverScrollableScrollPhysics()
+                    : null,
                 children: [
                   ScorecardOverviewTab(state: state, innings: shownInnings),
                   ScorecardInningsTab(
@@ -1039,6 +1040,11 @@ class _ScorecardScreenState extends State<ScorecardScreen>
                       _userPickedInnings = true;
                       _selectedInnings = v;
                     }),
+                    onChartScrubChanged: (scrubbing) {
+                      if (_chartScrubbing != scrubbing && mounted) {
+                        setState(() => _chartScrubbing = scrubbing);
+                      }
+                    },
                   ),
                   ScorecardOversTab(
                     state: state,

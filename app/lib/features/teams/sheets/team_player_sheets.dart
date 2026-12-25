@@ -27,11 +27,10 @@ extension _TeamDetailSheets on _TeamDetailScreenState {
     } catch (_) {
       if (!mounted) return;
       _setUploadingLogo(false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content:
-              Text('Could not upload team logo. Check connection and retry.'),
-        ),
+      showCreaseToast(
+        context,
+        'Could not upload team logo. Check connection and retry.',
+        isError: true,
       );
     }
   }
@@ -40,9 +39,10 @@ extension _TeamDetailSheets on _TeamDetailScreenState {
     final c = context.crease;
     final hasLogo =
         _profile.logoUrl != null && _profile.logoUrl!.trim().isNotEmpty;
-    await showModalBottomSheet<void>(
+    await showCreaseSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
+      isScrollControlled: false,
+      wrapInGlass: false,
       builder: (ctx) {
         return GlassSurface(
           borderRadius: const BorderRadius.vertical(
@@ -322,8 +322,10 @@ extension _TeamDetailSheets on _TeamDetailScreenState {
     final deletedName = _profile.name;
     await LocalEventStore.instance.deleteTeam(_profile.id);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Deleted "$deletedName".')),
+    showCreaseToast(
+      context,
+      'Deleted "$deletedName".',
+      icon: Icons.delete_outline_rounded,
     );
     Navigator.of(context).pop();
   }
@@ -395,7 +397,7 @@ extension _TeamDetailSheets on _TeamDetailScreenState {
                             }
                           },
                     child: isLeaving
-                        ? const Row(
+                        ? Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               SizedBox(
@@ -403,11 +405,11 @@ extension _TeamDetailSheets on _TeamDetailScreenState {
                                 height: 14,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: Colors.white,
+                                  color: c.onWicketRed,
                                 ),
                               ),
-                              SizedBox(width: 8),
-                              Text('Leaving…'),
+                              const SizedBox(width: 8),
+                              const Text('Leaving…'),
                             ],
                           )
                         : const Text('Leave'),
@@ -421,8 +423,10 @@ extension _TeamDetailSheets on _TeamDetailScreenState {
     );
     if (left != true || !mounted) return;
     final leftName = _profile.name;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Left "$leftName".')),
+    showCreaseToast(
+      context,
+      'Left "$leftName".',
+      icon: Icons.logout_rounded,
     );
     Navigator.of(context).pop();
   }
@@ -598,10 +602,9 @@ extension _TeamDetailSheets on _TeamDetailScreenState {
     var isSaving = false;
     String? saveError;
 
-    await showModalBottomSheet<void>(
+    await showCreaseSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      wrapInGlass: false,
       builder: (ctx) {
         final c = ctx.crease;
         return StatefulBuilder(
@@ -973,29 +976,22 @@ extension _TeamDetailSheets on _TeamDetailScreenState {
                                         await _loadClaimed();
                                         if (ctx.mounted) Navigator.pop(ctx);
                                         if (!mounted) return;
-                                        ScaffoldMessenger.of(context)
-                                          ..hideCurrentSnackBar()
-                                          ..showSnackBar(
-                                            SnackBar(
-                                              duration:
-                                                  const Duration(seconds: 4),
-                                              content: Text(
-                                                'Removed $currentName from ${_profile.name}',
+                                        showCreaseToast(
+                                          context,
+                                          'Removed $currentName from ${_profile.name}',
+                                          icon: Icons.person_remove_outlined,
+                                          duration: const Duration(seconds: 4),
+                                          actionLabel: 'Undo',
+                                          onAction: () async {
+                                            await LocalEventStore.instance
+                                                .savePlayer(
+                                              target.copyWith(
+                                                archived: false,
                                               ),
-                                              action: SnackBarAction(
-                                                label: 'Undo',
-                                                onPressed: () async {
-                                                  await LocalEventStore.instance
-                                                      .savePlayer(
-                                                    target.copyWith(
-                                                      archived: false,
-                                                    ),
-                                                  );
-                                                  await _loadClaimed();
-                                                },
-                                              ),
-                                            ),
-                                          );
+                                            );
+                                            await _loadClaimed();
+                                          },
+                                        );
                                       } catch (_) {
                                         if (ctx.mounted) {
                                           setModalState(() {

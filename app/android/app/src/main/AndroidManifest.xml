@@ -58,6 +58,9 @@
                     android:host="join-team"/>
                 <data
                     android:scheme="crease"
+                    android:host="join-scorer"/>
+                <data
+                    android:scheme="crease"
                     android:host="login-callback"/>
             </intent-filter>
         </activity>

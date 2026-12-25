@@ -6,6 +6,7 @@ import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config/app_links.dart';
@@ -14,10 +15,12 @@ import 'data/local_event_store.dart';
 import 'domain/user_profile.dart';
 import 'features/home/home_screen.dart';
 import 'features/scorecard/scorecard_screen.dart';
+import 'features/scoring/scorer_handover_sheets.dart';
 import 'features/scoring/scoring_screen.dart';
 import 'features/teams/team_invite_sheets.dart';
 import 'features/tournaments/tournament_detail_screen.dart';
 import 'theme/crease_theme.dart';
+import 'widgets/crease_ui.dart';
 
 /// Supabase project configuration (overridable via --dart-define).
 const _supabaseUrl = String.fromEnvironment(
@@ -31,6 +34,16 @@ const _supabasePublishableKey = String.fromEnvironment(
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  GoogleFonts.config.allowRuntimeFetching = false;
+  LicenseRegistry.addLicense(() async* {
+    for (final file in const [
+      'google_fonts/Barlow-OFL.txt',
+      'google_fonts/PlusJakartaSans-OFL.txt',
+    ]) {
+      final license = await rootBundle.loadString(file);
+      yield LicenseEntryWithLineBreaks(['google_fonts'], license);
+    }
+  });
   await _initCrashlytics();
 
   // Edge-to-edge Android system UI
@@ -133,21 +146,16 @@ class _CreaseAppState extends State<CreaseApp> {
   void _showUpdateReadyBanner() {
     final messenger = _scaffoldMessengerKey.currentState;
     if (messenger == null) return;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          duration: const Duration(days: 1),
-          behavior: SnackBarBehavior.floating,
-          content: const Text('Update downloaded. Restart to install.'),
-          action: SnackBarAction(
-            label: 'Restart',
-            onPressed: () {
-              unawaited(InAppUpdateService.instance.completeUpdate());
-            },
-          ),
-        ),
-      );
+    showCreaseToastWithMessenger(
+      messenger,
+      'Update downloaded. Restart to install.',
+      icon: Icons.system_update_rounded,
+      duration: const Duration(days: 1),
+      actionLabel: 'Restart',
+      onAction: () {
+        unawaited(InAppUpdateService.instance.completeUpdate());
+      },
+    );
   }
 
   @override
@@ -172,6 +180,24 @@ class _CreaseAppState extends State<CreaseApp> {
   }
 
   void _handleIncomingUri(Uri uri) {
+    final scorerCode = CreaseLinks.parseScorerHandoverCode(uri);
+    if (scorerCode != null && scorerCode.length == 6) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        final ctx = _navigatorKey.currentContext;
+        if (ctx == null) return;
+        final matchId = await showJoinAsScorerSheet(
+          ctx,
+          initialCode: scorerCode,
+        );
+        if (matchId != null && matchId.isNotEmpty) {
+          _navigatorKey.currentState?.push(
+            MaterialPageRoute(builder: (_) => ScoringScreen(matchId: matchId)),
+          );
+        }
+      });
+      return;
+    }
+
     final teamCode = CreaseLinks.parseTeamInviteCode(uri);
     if (teamCode != null && teamCode.length == 6) {
       WidgetsBinding.instance.addPostFrameCallback((_) {

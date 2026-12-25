@@ -5,6 +5,7 @@ import '../../../domain/tournament_engine.dart';
 import '../../../theme/crease_theme.dart';
 import '../../../widgets/glass_surface.dart';
 import 'tournament_fixture_card.dart';
+import 'tournament_knockout_bracket.dart';
 
 class TournamentStandingsTab extends StatelessWidget {
   const TournamentStandingsTab({
@@ -227,17 +228,16 @@ class TournamentStandingsTab extends StatelessWidget {
             overview.knockoutsUnlocked) ...[
           const SizedBox(height: 20),
           Text(
-            'Knockout stage',
+            'Knockout bracket',
             style: Theme.of(context).textTheme.titleSmall,
           ),
-          const SizedBox(height: 8),
-          for (final f in overview.knockoutFixtures) ...[
-            TournamentFixtureCard(
-              fixture: f,
-              onTap: () => onTapFixture(f),
-            ),
-            const SizedBox(height: 10),
-          ],
+          const SizedBox(height: 10),
+          TournamentKnockoutBracket(
+            fixtures: overview.knockoutFixtures,
+            champion: overview.champion,
+            readOnly: readOnly,
+            onTapFixture: onTapFixture,
+          ),
         ] else if (overview.knockoutFixtures.isNotEmpty &&
             overview.completedLeagueCount > 0) ...[
           const SizedBox(height: 16),

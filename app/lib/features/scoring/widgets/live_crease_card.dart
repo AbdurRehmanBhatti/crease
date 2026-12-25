@@ -227,7 +227,7 @@ class _LiveCreaseCardState extends State<LiveCreaseCard> {
                 borderRadius: BorderRadius.circular(10),
                 onTap: widget.onSelectNextBowler,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 46),
+                  constraints: const BoxConstraints(minHeight: 48),
                   child: Padding(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
@@ -348,7 +348,7 @@ class _BatterTableRow extends StatelessWidget {
             borderRadius: BorderRadius.circular(10),
             onTap: onTap,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 46),
+              constraints: const BoxConstraints(minHeight: 48),
               child: Padding(
                 padding: const EdgeInsetsDirectional.fromSTEB(4, 7, 6, 7),
                 child: Row(

@@ -23,10 +23,9 @@ Future<void> showInviteTeammatesSheet(
     subtitle: 'Team invite codes link teammates to ${team.name} across devices.',
   );
   if (!ok || !context.mounted) return;
-  await showModalBottomSheet<void>(
+  await showCreaseSheet<void>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
+    wrapInGlass: false,
     builder: (ctx) => _InviteTeammatesSheet(team: team),
   );
 }
@@ -109,109 +108,127 @@ class _InviteTeammatesSheetState extends State<_InviteTeammatesSheet> {
       ),
       fillColor: c.surfaceSheet,
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          CreaseSheetHeader(
-            title: 'Invite to ${widget.team.name}',
-            subtitle:
-                'Share this link or code with teammates so they can claim their squad name and link career stats.',
-          ),
-          const SizedBox(height: 18),
-          if (_loading)
-            const CreaseSkeletonBox(height: 98)
-          else if (_error != null)
-            Column(
-              children: [
-                Text(
-                  _error!,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodyMedium
-                      ?.copyWith(color: c.wicketRed),
-                ),
-                const SizedBox(height: 10),
-                OutlinedButton(onPressed: _loadCode, child: const Text('Retry')),
-              ],
-            )
-          else ...[
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
-              decoration: BoxDecoration(
-                color: c.pitchGreenSoft,
-                borderRadius: BorderRadius.circular(CreaseRadius.card),
-                border: Border.all(color: c.pitchGreen.withValues(alpha: 0.28)),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              CreaseSheetHeader(
+                title: 'Invite to ${widget.team.name}',
+                subtitle:
+                    'Scan the QR or share this code with teammates so they can claim their squad name and link career stats.',
               ),
-              child: Column(
-                children: [
-                  Text(
-                    'Team code',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: c.pitchGreen,
+              const SizedBox(height: 16),
+              if (_loading)
+                const CreaseSkeletonBox(height: 220)
+              else if (_error != null)
+                Column(
+                  children: [
+                    Text(
+                      _error!,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context)
+                          .textTheme
+                          .bodyMedium
+                          ?.copyWith(color: c.wicketRed),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton(
+                      onPressed: _loadCode,
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                )
+              else ...[
+                Container(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                  decoration: BoxDecoration(
+                    color: c.pitchGreenSoft,
+                    borderRadius: BorderRadius.circular(CreaseRadius.card),
+                    border:
+                        Border.all(color: c.pitchGreen.withValues(alpha: 0.28)),
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        'Team code',
+                        style: Theme.of(context)
+                            .textTheme
+                            .labelMedium
+                            ?.copyWith(
+                              color: c.pitchGreen,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _formatCode(_code!),
+                        style: creaseNumeralStyle(
+                          fontSize: 36,
                           fontWeight: FontWeight.w700,
+                          color: c.pitchGreen,
+                          letterSpacing: 6,
                         ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _formatCode(_code!),
-                    style: creaseNumeralStyle(
-                      fontSize: 40,
-                      fontWeight: FontWeight.w700,
-                      color: c.pitchGreen,
-                      letterSpacing: 6,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Clipboard.setData(ClipboardData(text: _code!));
-                      setState(() => _copied = true);
-                    },
-                    icon: Icon(
-                      _copied ? Icons.check_rounded : Icons.copy_rounded,
-                      size: 18,
-                    ),
-                    label: Text(_copied ? 'Copied' : 'Copy code'),
+                      ),
+                      const SizedBox(height: 12),
+                      CreaseQrCodeCard(
+                        data: CreaseLinks.teamInviteUrl(_code!),
+                        size: 136,
+                        caption: 'Scan with camera to join ${widget.team.name}',
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: () {
-                      final formatted = _formatCode(_code!);
-                      final link = CreaseLinks.teamInviteUrl(_code!);
-                      Share.share(
-                        'Join ${widget.team.name} on Crease to link your player stats.\n'
-                        '$link\n'
-                        'Or open Crease -> Teams -> Join and enter code: $formatted',
-                      );
-                    },
-                    icon: const Icon(Icons.share_rounded, size: 18),
-                    label: const Text('Share invite'),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: _code!));
+                          setState(() => _copied = true);
+                        },
+                        icon: Icon(
+                          _copied ? Icons.check_rounded : Icons.copy_rounded,
+                          size: 18,
+                        ),
+                        label: Text(_copied ? 'Copied' : 'Copy code'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () {
+                          final formatted = _formatCode(_code!);
+                          final link = CreaseLinks.teamInviteUrl(_code!);
+                          Share.share(
+                            'Join ${widget.team.name} on Crease to link your player stats.\n'
+                            '$link\n'
+                            'Or open Crease -> Teams -> Join and enter code: $formatted',
+                          );
+                        },
+                        icon: const Icon(Icons.share_rounded, size: 18),
+                        label: const Text('Share invite'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    foregroundColor: c.inkSecondary,
+                    visualDensity: VisualDensity.compact,
                   ),
+                  onPressed: _resetCode,
+                  icon: const Icon(Icons.refresh_rounded, size: 16),
+                  label: const Text('Reset code (invalidates old link)'),
                 ),
               ],
-            ),
-            const SizedBox(height: 6),
-            TextButton.icon(
-              style: TextButton.styleFrom(
-                foregroundColor: c.inkSecondary,
-                visualDensity: VisualDensity.compact,
-              ),
-              onPressed: _resetCode,
-              icon: const Icon(Icons.refresh_rounded, size: 16),
-              label: const Text('Reset code (invalidates old link)'),
-            ),
-          ],
-        ],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -222,10 +239,9 @@ Future<bool> showJoinTeamSheet(
   BuildContext context, {
   String? initialCode,
 }) async {
-  final res = await showModalBottomSheet<bool>(
+  final res = await showCreaseSheet<bool>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
+    wrapInGlass: false,
     builder: (ctx) => _JoinTeamSheet(initialCode: initialCode),
   );
   return res == true;
@@ -248,6 +264,7 @@ class _JoinTeamSheetState extends State<_JoinTeamSheet> {
   String? _selectedPlayer;
   bool _addingNew = false;
   bool _busy = false;
+  bool _checkingAuth = false;
   String? _error;
 
   @override
@@ -270,17 +287,25 @@ class _JoinTeamSheetState extends State<_JoinTeamSheet> {
   }
 
   Future<void> _lookupCode([String? overrideCode]) async {
+    if (_busy || _checkingAuth) return;
     final digits =
         (overrideCode ?? _codeCtrl.text).replaceAll(RegExp(r'[^0-9]'), '');
     if (digits.length != 6) {
       setState(() => _error = 'Enter the 6-digit team code.');
       return;
     }
-    final signedIn = await requireSignedInAccount(
-      context,
-      title: 'Sign in to join a team',
-      subtitle: 'Sign in to look up the team code and claim your player spot.',
-    );
+    _checkingAuth = true;
+    final bool signedIn;
+    try {
+      signedIn = await requireSignedInAccount(
+        context,
+        title: 'Sign in to join a team',
+        subtitle:
+            'Sign in to look up the team code and claim your player spot.',
+      );
+    } finally {
+      _checkingAuth = false;
+    }
     if (!signedIn || !mounted) return;
     setState(() {
       _busy = true;
@@ -375,7 +400,7 @@ class _JoinTeamSheetState extends State<_JoinTeamSheet> {
     return PopScope(
       canPop: !_busy,
       child: Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
         child: GlassSurface(
         borderRadius: const BorderRadius.vertical(
           top: Radius.circular(CreaseRadius.sheet),
@@ -393,36 +418,27 @@ class _JoinTeamSheetState extends State<_JoinTeamSheet> {
                   subtitle:
                       'Enter the 6-digit invite code from your captain to claim your player spot.',
                 ),
-                const SizedBox(height: 16),
-                TextField(
+                const SizedBox(height: 18),
+                CreasePinCodeInput(
                   controller: _codeCtrl,
-                  autofocus: true,
-                  keyboardType: TextInputType.number,
-                  maxLength: 7,
-                  textAlign: TextAlign.center,
-                  style: creaseNumeralStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w700,
-                    color: c.inkPrimary,
-                    letterSpacing: 6,
-                  ),
-                  decoration: InputDecoration(
-                    counterText: '',
-                    hintText: '000 000',
-                    errorText: _error,
-                  ),
-                  onSubmitted: (_) => _lookupCode(),
+                  autofocus: widget.initialCode == null,
+                  enabled: !_busy,
+                  errorText: _error,
+                  onChanged: (_) {
+                    if (_error != null) setState(() => _error = null);
+                  },
+                  onCompleted: _lookupCode,
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 18),
                 FilledButton(
                   onPressed: _busy ? null : () => _lookupCode(),
                   child: _busy
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.white,
+                            color: c.onPitchGreen,
                           ),
                         )
                       : const Text('Find team'),
@@ -518,12 +534,12 @@ class _JoinTeamSheetState extends State<_JoinTeamSheet> {
                 FilledButton(
                   onPressed: _busy ? null : _claim,
                   child: _busy
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.white,
+                            color: c.onPitchGreen,
                           ),
                         )
                       : const Text('Join & link stats'),

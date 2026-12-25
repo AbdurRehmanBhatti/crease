@@ -32,6 +32,20 @@ void main() {
     final teamScheme = Uri.parse('crease://join-team/731492');
     expect(CreaseLinks.parseTeamInviteCode(teamScheme), '731492');
 
+    final scorerHttps = Uri.parse(CreaseLinks.scorerHandoverUrl('482910'));
+    expect(CreaseLinks.parseScorerHandoverCode(scorerHttps), '482910');
+
+    final scorerScheme = Uri.parse('crease://join-scorer/482910');
+    expect(CreaseLinks.parseScorerHandoverCode(scorerScheme), '482910');
+
+    expect(CreaseLinks.parseScorerHandoverCode(unrelated), isNull);
+    expect(
+      CreaseLinks.parseScorerHandoverCode(
+        Uri.parse('https://abdurrehmanbhatti.github.io/crease/?scorer-code=abc'),
+      ),
+      isNull,
+    );
+
     final tourneyHttps = Uri.parse(CreaseLinks.tournamentUrl(tourneyUuid1));
     expect(CreaseLinks.parseTournamentId(tourneyHttps), tourneyUuid1);
 

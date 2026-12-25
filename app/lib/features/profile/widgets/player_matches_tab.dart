@@ -146,94 +146,127 @@ class _PlayerMatchesTabState extends State<PlayerMatchesTab> {
                 (milestones.isNotEmpty ? 1 : 0)) >=
             2;
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(0, 12, 0, 32 + bottomInset),
-      children: [
-        if (showFilterRail) ...[
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(
-              children: [
-                _FilterPill(
-                  key: _chipKeys[_PlayerMatchFilter.all],
-                  label: 'All',
-                  count: all.length,
-                  selected: effectiveFilter == _PlayerMatchFilter.all,
-                  onTap: () => _selectFilter(_PlayerMatchFilter.all),
+    final filteredList = switch (effectiveFilter) {
+      _PlayerMatchFilter.live => live,
+      _PlayerMatchFilter.batted => batted,
+      _PlayerMatchFilter.bowled => bowled,
+      _PlayerMatchFilter.milestones => milestones,
+      _PlayerMatchFilter.all => all,
+    };
+
+    return CustomScrollView(
+      slivers: [
+        const SliverToBoxAdapter(child: SizedBox(height: 12)),
+        if (showFilterRail)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
+                  children: [
+                    _FilterPill(
+                      key: _chipKeys[_PlayerMatchFilter.all],
+                      label: 'All',
+                      count: all.length,
+                      selected: effectiveFilter == _PlayerMatchFilter.all,
+                      onTap: () => _selectFilter(_PlayerMatchFilter.all),
+                    ),
+                    if (live.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      _FilterPill(
+                        key: _chipKeys[_PlayerMatchFilter.live],
+                        label: 'Live',
+                        count: live.length,
+                        selected: effectiveFilter == _PlayerMatchFilter.live,
+                        accentDot: true,
+                        onTap: () => _selectFilter(_PlayerMatchFilter.live),
+                      ),
+                    ],
+                    if (batted.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      _FilterPill(
+                        key: _chipKeys[_PlayerMatchFilter.batted],
+                        label: 'Batted',
+                        count: batted.length,
+                        selected: effectiveFilter == _PlayerMatchFilter.batted,
+                        onTap: () => _selectFilter(_PlayerMatchFilter.batted),
+                      ),
+                    ],
+                    if (bowled.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      _FilterPill(
+                        key: _chipKeys[_PlayerMatchFilter.bowled],
+                        label: 'Bowled',
+                        count: bowled.length,
+                        selected: effectiveFilter == _PlayerMatchFilter.bowled,
+                        onTap: () => _selectFilter(_PlayerMatchFilter.bowled),
+                      ),
+                    ],
+                    if (milestones.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      _FilterPill(
+                        key: _chipKeys[_PlayerMatchFilter.milestones],
+                        label: '50+ / 3W+',
+                        count: milestones.length,
+                        selected:
+                            effectiveFilter == _PlayerMatchFilter.milestones,
+                        onTap: () =>
+                            _selectFilter(_PlayerMatchFilter.milestones),
+                      ),
+                    ],
+                  ],
                 ),
-                if (live.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  _FilterPill(
-                    key: _chipKeys[_PlayerMatchFilter.live],
-                    label: 'Live',
-                    count: live.length,
-                    selected: effectiveFilter == _PlayerMatchFilter.live,
-                    accentDot: true,
-                    onTap: () => _selectFilter(_PlayerMatchFilter.live),
-                  ),
-                ],
-                if (batted.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  _FilterPill(
-                    key: _chipKeys[_PlayerMatchFilter.batted],
-                    label: 'Batted',
-                    count: batted.length,
-                    selected: effectiveFilter == _PlayerMatchFilter.batted,
-                    onTap: () => _selectFilter(_PlayerMatchFilter.batted),
-                  ),
-                ],
-                if (bowled.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  _FilterPill(
-                    key: _chipKeys[_PlayerMatchFilter.bowled],
-                    label: 'Bowled',
-                    count: bowled.length,
-                    selected: effectiveFilter == _PlayerMatchFilter.bowled,
-                    onTap: () => _selectFilter(_PlayerMatchFilter.bowled),
-                  ),
-                ],
-                if (milestones.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  _FilterPill(
-                    key: _chipKeys[_PlayerMatchFilter.milestones],
-                    label: '50+ / 3W+',
-                    count: milestones.length,
-                    selected: effectiveFilter == _PlayerMatchFilter.milestones,
-                    onTap: () => _selectFilter(_PlayerMatchFilter.milestones),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
-          const SizedBox(height: 14),
-        ],
         if (effectiveFilter == _PlayerMatchFilter.all) ...[
           if (live.isNotEmpty) ...[
-            _SectionHeading(title: 'In progress', count: live.length),
-            const SizedBox(height: 8),
-            for (final item in live)
-              _buildCard(item, showPlayerTeamLabel: showPlayerTeamLabel),
-            if (completed.isNotEmpty) const SizedBox(height: 10),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _SectionHeading(title: 'In progress', count: live.length),
+              ),
+            ),
+            SliverList.builder(
+              itemCount: live.length,
+              itemBuilder: (_, i) => _buildCard(
+                live[i],
+                showPlayerTeamLabel: showPlayerTeamLabel,
+              ),
+            ),
+            if (completed.isNotEmpty)
+              const SliverToBoxAdapter(child: SizedBox(height: 10)),
           ],
           if (completed.isNotEmpty) ...[
-            if (live.isNotEmpty) ...[
-              _SectionHeading(title: 'Completed', count: completed.length),
-              const SizedBox(height: 8),
-            ],
-            for (final item in completed)
-              _buildCard(item, showPlayerTeamLabel: showPlayerTeamLabel),
+            if (live.isNotEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _SectionHeading(
+                    title: 'Completed',
+                    count: completed.length,
+                  ),
+                ),
+              ),
+            SliverList.builder(
+              itemCount: completed.length,
+              itemBuilder: (_, i) => _buildCard(
+                completed[i],
+                showPlayerTeamLabel: showPlayerTeamLabel,
+              ),
+            ),
           ],
-        ] else ...[
-          for (final item in switch (effectiveFilter) {
-            _PlayerMatchFilter.live => live,
-            _PlayerMatchFilter.batted => batted,
-            _PlayerMatchFilter.bowled => bowled,
-            _PlayerMatchFilter.milestones => milestones,
-            _PlayerMatchFilter.all => all,
-          })
-            _buildCard(item, showPlayerTeamLabel: showPlayerTeamLabel),
-        ],
+        ] else
+          SliverList.builder(
+            itemCount: filteredList.length,
+            itemBuilder: (_, i) => _buildCard(
+              filteredList[i],
+              showPlayerTeamLabel: showPlayerTeamLabel,
+            ),
+          ),
+        SliverToBoxAdapter(child: SizedBox(height: 32 + bottomInset)),
       ],
     );
   }

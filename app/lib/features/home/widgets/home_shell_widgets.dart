@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../domain/user_profile.dart';
@@ -123,18 +124,20 @@ class HomeHeaderSliver extends StatelessWidget {
                           child: (profile.avatarUrl != null &&
                                   profile.avatarUrl!.isNotEmpty)
                               ? ClipOval(
-                                  child: Image.network(
-                                    profile.avatarUrl!,
+                                  child: CachedNetworkImage(
+                                    imageUrl: profile.avatarUrl!,
                                     width: double.infinity,
                                     height: double.infinity,
-                                    cacheWidth: (42 *
+                                    memCacheWidth: (42 *
                                             MediaQuery.devicePixelRatioOf(
                                               context,
                                             ))
                                         .round()
                                         .clamp(48, 256),
                                     fit: BoxFit.cover,
-                                    errorBuilder: (_, _, _) =>
+                                    fadeInDuration: Duration.zero,
+                                    placeholder: (_, _) => _avatarFallback(c),
+                                    errorWidget: (_, _, _) =>
                                         _avatarFallback(c),
                                   ),
                                 )

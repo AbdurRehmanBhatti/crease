@@ -573,7 +573,7 @@ class CreaseTheme {
           foregroundColor: ext.inkPrimary,
           side: BorderSide(color: ext.hairline, width: 1),
           backgroundColor: ext.surfaceGlass,
-          minimumSize: const Size(0, 46),
+          minimumSize: const Size(0, 48),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
           textStyle: GoogleFonts.plusJakartaSans(
             fontSize: 14,

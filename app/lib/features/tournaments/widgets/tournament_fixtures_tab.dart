@@ -7,6 +7,7 @@ import '../../../theme/crease_theme.dart';
 import '../../../widgets/crease_ui.dart';
 import '../../../widgets/glass_surface.dart';
 import 'tournament_fixture_card.dart';
+import 'tournament_knockout_bracket.dart';
 
 enum _FixtureStatusFilter {
   all('All'),
@@ -95,10 +96,9 @@ class _TournamentFixturesTabState extends State<TournamentFixturesTab> {
 
   Future<void> _pickTeamFilter(BuildContext context) async {
     final teams = widget.tournament.teams;
-    final picked = await showModalBottomSheet<String>(
+    final picked = await showCreaseSheet<String>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      wrapInGlass: false,
       builder: (ctx) {
         final c = ctx.crease;
         final maxSheetHeight = MediaQuery.sizeOf(ctx).height * 0.65;
@@ -119,28 +119,31 @@ class _TournamentFixturesTabState extends State<TournamentFixturesTab> {
                   const CreaseSheetHeader(title: 'Filter by team'),
                   const SizedBox(height: 8),
                   Flexible(
-                    child: ListView(
+                    child: ListView.builder(
                       shrinkWrap: true,
-                      children: [
-                        ListTile(
-                          dense: true,
-                          title: const Text('All teams'),
-                          trailing: _teamFilter == null
-                              ? Icon(Icons.check_rounded, color: c.pitchGreen)
-                              : null,
-                          onTap: () => Navigator.pop(ctx, ''),
-                        ),
-                        for (final team in teams)
-                          ListTile(
+                      itemCount: teams.length + 1,
+                      itemBuilder: (ctx, index) {
+                        if (index == 0) {
+                          return ListTile(
                             dense: true,
-                            leading: CreaseTeamBadge(name: team, size: 26),
-                            title: Text(team),
-                            trailing: _teamFilter == team
+                            title: const Text('All teams'),
+                            trailing: _teamFilter == null
                                 ? Icon(Icons.check_rounded, color: c.pitchGreen)
                                 : null,
-                            onTap: () => Navigator.pop(ctx, team),
-                          ),
-                      ],
+                            onTap: () => Navigator.pop(ctx, ''),
+                          );
+                        }
+                        final team = teams[index - 1];
+                        return ListTile(
+                          dense: true,
+                          leading: CreaseTeamBadge(name: team, size: 26),
+                          title: Text(team),
+                          trailing: _teamFilter == team
+                              ? Icon(Icons.check_rounded, color: c.pitchGreen)
+                              : null,
+                          onTap: () => Navigator.pop(ctx, team),
+                        );
+                      },
                     ),
                   ),
                 ],
@@ -417,6 +420,16 @@ class _TournamentFixturesTabState extends State<TournamentFixturesTab> {
               style: Theme.of(context).textTheme.titleSmall,
             ),
             const SizedBox(height: 8),
+            if (overview.knockoutFixtures.length > 1) ...[
+              TournamentKnockoutBracket(
+                fixtures: overview.knockoutFixtures,
+                champion: overview.champion,
+                readOnly: widget.readOnly,
+                onTapFixture: widget.onTapFixture,
+                onScheduleFixture: widget.onScheduleFixture,
+              ),
+              const SizedBox(height: 14),
+            ],
             for (final f in overview.knockoutFixtures) ...[
               TournamentFixtureCard(
                 fixture: f,
@@ -510,175 +523,216 @@ class _TournamentFixturesTabState extends State<TournamentFixturesTab> {
       );
     }
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(20, 16, 20, 96 + bottomInset),
-      children: [
-        if (overview.champion != null && isPureKnockout) ...[
-          TournamentChampionBanner(
-            champion: overview.champion!,
-            mvp: widget.tournamentMvp,
-          ),
-          const SizedBox(height: 16),
-        ],
-        if (liveFixtures.isNotEmpty) ...[
-          Row(
-            children: [
-              const CreaseLiveDot(size: 7),
-              const SizedBox(width: 7),
-              Text(
-                'Live now',
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: c.pitchGreen,
-                    ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          for (final f in liveFixtures) ...[
-            TournamentFixtureCard(
-              fixture: f,
-              onTap: () => widget.onTapFixture(f),
-              onDiscardLiveMatch:
-                  !widget.readOnly && isUnstartedLiveMatch(f.match)
-                      ? () => widget.onDiscardLiveMatch(f.match!, f.label)
-                      : null,
-            ),
-            const SizedBox(height: 10),
-          ],
-          const SizedBox(height: 8),
-        ],
-        if (showKnockoutsAboveLeague &&
-            overview.knockoutFixtures.isNotEmpty) ...[
-          buildKnockoutSection(),
-          if (allRoundNumbers.isNotEmpty) const SizedBox(height: 10),
-        ],
-        if (allRoundNumbers.isNotEmpty) ...[
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'League schedule',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '${overview.completedLeagueCount}/${overview.totalLeagueCount} done',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final filter in _FixtureStatusFilter.values) ...[
-                  Builder(
-                    builder: (chipCtx) => ChoiceChip(
-                      label: Text(filter.label),
-                      selected: _statusFilter == filter,
-                      selectedColor: c.pitchGreenSoft,
-                      labelStyle: TextStyle(
-                        color: _statusFilter == filter
-                            ? c.pitchGreen
-                            : c.inkPrimary,
-                        fontWeight: _statusFilter == filter
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                      ),
-                      side: BorderSide(
-                        color: _statusFilter == filter
-                            ? c.pitchGreen
-                            : c.hairline,
-                      ),
-                      showCheckmark: false,
-                      onSelected: (_) {
-                        setState(() => _statusFilter = filter);
-                        Scrollable.ensureVisible(
-                          chipCtx,
-                          duration: MediaQuery.disableAnimationsOf(chipCtx)
-                              ? Duration.zero
-                              : const Duration(milliseconds: 240),
-                          curve: Curves.easeOutCubic,
-                          alignment: 0.5,
-                        );
-                      },
-                    ),
+                if (overview.champion != null && isPureKnockout) ...[
+                  TournamentChampionBanner(
+                    champion: overview.champion!,
+                    mvp: widget.tournamentMvp,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(height: 16),
                 ],
-                Builder(
-                  builder: (chipCtx) => ActionChip(
-                    avatar: Icon(
-                      Icons.filter_list_rounded,
-                      size: 16,
-                      color:
-                          _teamFilter != null ? c.pitchGreen : c.inkSecondary,
-                    ),
-                    label: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 160),
-                      child: Text(
-                        _teamFilter ?? 'All teams',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: _teamFilter != null
-                              ? c.pitchGreen
-                              : c.inkPrimary,
-                          fontWeight: _teamFilter != null
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                        ),
+                if (liveFixtures.isNotEmpty) ...[
+                  Row(
+                    children: [
+                      const CreaseLiveDot(size: 7),
+                      const SizedBox(width: 7),
+                      Text(
+                        'Live now',
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              color: c.pitchGreen,
+                            ),
                       ),
-                    ),
-                    backgroundColor:
-                        _teamFilter != null ? c.pitchGreenSoft : null,
-                    side: BorderSide(
-                      color: _teamFilter != null ? c.pitchGreen : c.hairline,
-                    ),
-                    onPressed: () {
-                      Scrollable.ensureVisible(
-                        chipCtx,
-                        duration: MediaQuery.disableAnimationsOf(chipCtx)
-                            ? Duration.zero
-                            : const Duration(milliseconds: 240),
-                        curve: Curves.easeOutCubic,
-                        alignment: 0.5,
-                      );
-                      _pickTeamFilter(context);
-                    },
+                    ],
                   ),
-                ),
-                if (hasActiveFilter) ...[
-                  const SizedBox(width: 6),
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _statusFilter = _FixtureStatusFilter.all;
-                      _teamFilter = null;
-                    }),
-                    child: const Text('Clear'),
-                  ),
+                  const SizedBox(height: 8),
                 ],
               ],
             ),
           ),
-          const SizedBox(height: 10),
-          if (roundNumbers.isEmpty)
-            GlassSurface(
-              padding: const EdgeInsets.all(18),
-              child: Text(
-                'No fixtures match the current filter.',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        if (liveFixtures.isNotEmpty)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            sliver: SliverList.builder(
+              itemCount: liveFixtures.length,
+              itemBuilder: (_, i) {
+                final f = liveFixtures[i];
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: TournamentFixtureCard(
+                    fixture: f,
+                    onTap: () => widget.onTapFixture(f),
+                    onDiscardLiveMatch:
+                        !widget.readOnly && isUnstartedLiveMatch(f.match)
+                            ? () => widget.onDiscardLiveMatch(f.match!, f.label)
+                            : null,
+                  ),
+                );
+              },
+            ),
+          ),
+        if (showKnockoutsAboveLeague && overview.knockoutFixtures.isNotEmpty)
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              0,
+              20,
+              allRoundNumbers.isNotEmpty ? 10 : 0,
+            ),
+            sliver: SliverToBoxAdapter(child: buildKnockoutSection()),
+          ),
+        if (allRoundNumbers.isNotEmpty) ...[
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'League schedule',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${overview.completedLeagueCount}/${overview.totalLeagueCount} done',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final filter in _FixtureStatusFilter.values) ...[
+                          Builder(
+                            builder: (chipCtx) => ChoiceChip(
+                              label: Text(filter.label),
+                              selected: _statusFilter == filter,
+                              selectedColor: c.pitchGreenSoft,
+                              labelStyle: TextStyle(
+                                color: _statusFilter == filter
+                                    ? c.pitchGreen
+                                    : c.inkPrimary,
+                                fontWeight: _statusFilter == filter
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                              side: BorderSide(
+                                color: _statusFilter == filter
+                                    ? c.pitchGreen
+                                    : c.hairline,
+                              ),
+                              showCheckmark: false,
+                              onSelected: (_) {
+                                setState(() => _statusFilter = filter);
+                                Scrollable.ensureVisible(
+                                  chipCtx,
+                                  duration:
+                                      MediaQuery.disableAnimationsOf(chipCtx)
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 240),
+                                  curve: Curves.easeOutCubic,
+                                  alignment: 0.5,
+                                );
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        Builder(
+                          builder: (chipCtx) => ActionChip(
+                            avatar: Icon(
+                              Icons.filter_list_rounded,
+                              size: 16,
+                              color: _teamFilter != null
+                                  ? c.pitchGreen
+                                  : c.inkSecondary,
+                            ),
+                            label: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 160),
+                              child: Text(
+                                _teamFilter ?? 'All teams',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: _teamFilter != null
+                                      ? c.pitchGreen
+                                      : c.inkPrimary,
+                                  fontWeight: _teamFilter != null
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            backgroundColor:
+                                _teamFilter != null ? c.pitchGreenSoft : null,
+                            side: BorderSide(
+                              color: _teamFilter != null
+                                  ? c.pitchGreen
+                                  : c.hairline,
+                            ),
+                            onPressed: () {
+                              Scrollable.ensureVisible(
+                                chipCtx,
+                                duration:
+                                    MediaQuery.disableAnimationsOf(chipCtx)
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 240),
+                                curve: Curves.easeOutCubic,
+                                alignment: 0.5,
+                              );
+                              _pickTeamFilter(context);
+                            },
+                          ),
+                        ),
+                        if (hasActiveFilter) ...[
+                          const SizedBox(width: 6),
+                          TextButton(
+                            onPressed: () => setState(() {
+                              _statusFilter = _FixtureStatusFilter.all;
+                              _teamFilter = null;
+                            }),
+                            child: const Text('Clear'),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  if (roundNumbers.isEmpty)
+                    GlassSurface(
+                      padding: const EdgeInsets.all(18),
+                      child: Text(
+                        'No fixtures match the current filter.',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ),
+                ],
               ),
-            )
-          else
-            for (final r in roundNumbers) ...[
-              Builder(
-                builder: (ctx) {
+            ),
+          ),
+          if (roundNumbers.isNotEmpty)
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              sliver: SliverList.builder(
+                itemCount: roundNumbers.length,
+                itemBuilder: (ctx, idx) {
+                  final r = roundNumbers[idx];
                   final list = rounds[r]!;
                   final isExpanded =
                       hasActiveFilter || _expandedRounds.contains(r);
@@ -756,9 +810,10 @@ class _TournamentFixturesTabState extends State<TournamentFixturesTab> {
                           TournamentFixtureCard(
                             fixture: f,
                             onTap: () => widget.onTapFixture(f),
-                            onScheduleFixture: !widget.readOnly && f.isReadyToStart
-                                ? () => widget.onScheduleFixture?.call(f)
-                                : null,
+                            onScheduleFixture:
+                                !widget.readOnly && f.isReadyToStart
+                                    ? () => widget.onScheduleFixture?.call(f)
+                                    : null,
                             onShareSchedule: f.isScheduled && f.match != null
                                 ? () => widget.onShareSchedule?.call(f.match!)
                                 : null,
@@ -787,13 +842,14 @@ class _TournamentFixturesTabState extends State<TournamentFixturesTab> {
                   );
                 },
               ),
-            ],
+            ),
         ],
-        if (!showKnockoutsAboveLeague &&
-            overview.knockoutFixtures.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          buildKnockoutSection(),
-        ],
+        if (!showKnockoutsAboveLeague && overview.knockoutFixtures.isNotEmpty)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+            sliver: SliverToBoxAdapter(child: buildKnockoutSection()),
+          ),
+        SliverToBoxAdapter(child: SizedBox(height: 96 + bottomInset)),
       ],
     );
   }

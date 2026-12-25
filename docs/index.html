@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#f4f6f7" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0b0d0f" media="(prefers-color-scheme: dark)" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src https://ajwqkcblakfojsbyqjqt.supabase.co wss://ajwqkcblakfojsbyqjqt.supabase.co; img-src 'self' data: https://ajwqkcblakfojsbyqjqt.supabase.co https://lh3.googleusercontent.com https://lh4.googleusercontent.com https://lh5.googleusercontent.com https://lh6.googleusercontent.com; base-uri 'self'; form-action 'none'; object-src 'none';" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <title>Crease · Live Cricket Scorecard</title>
@@ -15,30 +17,42 @@
       --ground: #f4f6f7;
       --surface: #ffffff;
       --surface-key: #f6f8f9;
+      --hero-bg: #f1f8f4;
+      --hero-border: #c5e2d3;
+      --hero-ink: #0d1612;
+      --hero-muted: #4b5e55;
       --ink: #101315;
       --ink-muted: #5d666e;
       --hairline: #e2e6e9;
       --hairline-subtle: #eceff2;
       --pill-muted: #ebeef0;
       --green: #0b7a4b;
+      --on-green: #ffffff;
       --green-soft: #e6f4ed;
-      --red: #d63949;
+      --red: #c22b3b;
+      --on-red: #ffffff;
       --shadow: 0 2px 10px -2px rgba(16, 19, 21, 0.04);
     }
 
     @media (prefers-color-scheme: dark) {
       :root {
-        --ground: #0d0f11;
-        --surface: #15191c;
-        --surface-key: #1e2327;
+        --ground: #0b0d0f;
+        --surface: #15191d;
+        --surface-key: #1e2328;
+        --hero-bg: #1d252c;
+        --hero-border: #33414c;
+        --hero-ink: #f6f8fa;
+        --hero-muted: #a6b1bb;
         --ink: #f4f6f8;
-        --ink-muted: #8e98a1;
-        --hairline: #262c31;
-        --hairline-subtle: #1e2328;
-        --pill-muted: #20252a;
+        --ink-muted: #939da6;
+        --hairline: #282f36;
+        --hairline-subtle: #1e242a;
+        --pill-muted: #20262c;
         --green: #19a96b;
+        --on-green: #07120d;
         --green-soft: #132d22;
         --red: #ec5463;
+        --on-red: #1a0709;
         --shadow: 0 2px 12px -2px rgba(0, 0, 0, 0.35);
       }
     }
@@ -110,6 +124,19 @@
       box-shadow: var(--shadow);
       padding: 18px;
       margin-bottom: 14px;
+    }
+
+    .hero-card {
+      background: var(--hero-bg);
+      border-color: var(--hero-border);
+      color: var(--hero-ink);
+    }
+
+    .hero-card .muted { color: var(--hero-muted); }
+
+    a:focus-visible, button:focus-visible {
+      outline: 2px solid var(--green);
+      outline-offset: 2px;
     }
 
     .hero-score {
@@ -200,7 +227,14 @@
     .ball-dot.wicket {
       background: var(--red);
       border-color: var(--red);
-      color: #fff;
+      color: var(--on-red);
+    }
+
+    .table-scroll {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      margin: 0 -4px;
+      padding: 0 4px;
     }
 
     .section-title {
@@ -253,17 +287,20 @@
       border: 1px solid var(--hairline);
       background: var(--surface);
       color: var(--ink);
+      min-height: 44px;
       padding: 8px 14px;
       border-radius: 10px;
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
+      display: inline-flex;
+      align-items: center;
     }
 
     .inn-btn.active {
       background: var(--green);
       border-color: var(--green);
-      color: #fff;
+      color: var(--on-green);
       font-weight: 600;
     }
 
@@ -286,12 +323,43 @@
       display: none;
       align-items: center;
       gap: 6px;
-      font-size: 12px;
-      font-weight: 600;
-      color: #fff;
+      min-height: 44px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--on-green);
       background: var(--green);
-      padding: 6px 12px;
+      padding: 8px 14px;
       border-radius: 999px;
+      text-decoration: none;
+    }
+
+    .cta-primary {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 48px;
+      background: var(--green);
+      color: var(--on-green);
+      padding: 12px 16px;
+      border-radius: 999px;
+      font-size: 14.5px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    .cta-secondary {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      margin-top: 10px;
+      background: var(--surface-key);
+      border: 1px solid var(--hairline);
+      color: var(--ink);
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13.5px;
+      font-weight: 600;
       text-decoration: none;
     }
 
@@ -300,6 +368,13 @@
       color: var(--ink-muted);
       font-size: 12px;
       margin-top: 28px;
+    }
+
+    .footer a {
+      color: var(--green);
+      font-weight: 600;
+      text-decoration: none;
+    }
     }
 
     .pre-match-center { text-align: center; padding: 24px 18px; }
@@ -372,6 +447,21 @@
       border-bottom: 1px solid var(--hairline-subtle);
     }
     .squad-list li:last-child { border-bottom: none; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .live-dot { animation: none; }
+      .match-card { transition: none; }
+    }
+
+    @media (max-width: 520px) {
+      .container { padding: 16px 12px 48px; }
+      .score-num { font-size: 48px; }
+      .score-num .wkts { font-size: 36px; }
+      .batters-grid, .squad-grid { grid-template-columns: 1fr; }
+      .pre-match-teams { flex-wrap: wrap; gap: 10px; font-size: 18px; }
+      .cd-val { width: 52px; height: 48px; font-size: 22px; }
+      table { min-width: 340px; }
+    }
   </style>
 </head>
 <body>
@@ -391,19 +481,26 @@
       <div class="glass muted">Loading live scorecard…</div>
     </main>
 
-    <footer class="footer">Live ball-by-ball · Scored with Crease</footer>
+    <footer class="footer">Live ball-by-ball · Scored with <a href="https://play.google.com/store/apps/details?id=app.awventures.crease" target="_blank" rel="noopener noreferrer">Crease on Google Play</a></footer>
   </div>
 
   <script>
     const SUPABASE_URL = 'https://ajwqkcblakfojsbyqjqt.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_6MtwRj2UjMJJSeRWqDDnOw_oUW_NR0z';
+    const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=app.awventures.crease';
     const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    function buildAndroidIntentUrl(host, arg) {
+      const fallback = encodeURIComponent(PLAY_STORE_URL);
+      return `intent://${host}/${encodeURIComponent(arg)}#Intent;scheme=crease;package=app.awventures.crease;S.browser_fallback_url=${fallback};end`;
+    }
 
     const params = new URLSearchParams(window.location.search);
     const matchId = params.get('match');
     const tournamentId = params.get('tournament');
     const authCode = params.get('code');
     const teamCode = params.get('team-code');
+    const scorerCode = params.get('scorer-code');
     let selectedInnings = null;
     let currentMatch = null;
     let currentEvents = [];
@@ -638,7 +735,7 @@
       ` : '';
 
       document.getElementById('app').innerHTML = `
-        <section class="glass pre-match-center">
+        <section class="glass hero-card pre-match-center">
           <div class="muted"># ${esc(shortCode)} <span class="format-pill">${esc(m.format_label)}</span></div>
           <div class="pre-match-teams">
             <span>${esc(teamA)}</span>
@@ -742,7 +839,7 @@
       }).join('');
 
       document.getElementById('app').innerHTML = `
-        <section class="glass">
+        <section class="glass hero-card">
           <div class="muted">${esc(m.team_a)} v ${esc(m.team_b)} <span class="format-pill">${esc(m.format_label)}</span></div>
           <div class="hero-score">
             <div>
@@ -775,6 +872,7 @@
 
         <div class="section-title">Batting · ${esc(inn.battingTeam)}</div>
         <section class="glass" style="padding:12px 16px;">
+          <div class="table-scroll">
           <table>
             <thead>
               <tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr>
@@ -795,6 +893,7 @@
               `).join('')}
             </tbody>
           </table>
+          </div>
           <div class="muted" style="margin-top:10px;font-size:12px;">
             Extras ${inn.extras.total} (wd ${inn.extras.wides}, nb ${inn.extras.noBalls}, b ${inn.extras.byes}, lb ${inn.extras.legByes})
           </div>
@@ -802,6 +901,7 @@
 
         <div class="section-title">Bowling · ${esc(inn.bowlingTeam)}</div>
         <section class="glass" style="padding:12px 16px;">
+          <div class="table-scroll">
           <table>
             <thead>
               <tr><th>Bowler</th><th>O</th><th>R</th><th>W</th><th>Econ</th></tr>
@@ -818,6 +918,7 @@
               `).join('')}
             </tbody>
           </table>
+          </div>
         </section>
       `;
     }
@@ -950,8 +1051,7 @@
         return;
       }
       const formatted = `${clean.slice(0, 3)} ${clean.slice(3)}`;
-      const fallback = encodeURIComponent(window.location.href);
-      const intentUrl = `intent://join-team/${encodeURIComponent(clean)}#Intent;scheme=crease;package=app.awventures.crease;S.browser_fallback_url=${fallback};end`;
+      const intentUrl = buildAndroidIntentUrl('join-team', clean);
       document.getElementById('app').innerHTML = `
         <div class="glass">
           <div class="muted" style="font-size:12px;font-weight:600;letter-spacing:0.8px;color:var(--green);">TEAM INVITATION</div>
@@ -962,8 +1062,10 @@
             <div style="font-size:34px;font-weight:700;letter-spacing:6px;color:var(--green);margin-top:4px;">${esc(formatted)}</div>
           </div>
           ${/Android/i.test(navigator.userAgent)
-            ? `<a href="${esc(intentUrl)}" style="display:block;text-align:center;background:var(--green);color:#fff;padding:13px 16px;border-radius:999px;font-weight:600;text-decoration:none;">Open in Crease App</a>`
-            : `<p class="muted" style="text-align:center;">Open Crease on Android → Teams → Join and enter <strong>${esc(formatted)}</strong>.</p>`
+            ? `<a class="cta-primary" href="${esc(intentUrl)}">Open in Crease App</a>
+               <a class="cta-secondary" href="${esc(PLAY_STORE_URL)}" target="_blank" rel="noopener noreferrer">Don't have Crease? Get it on Google Play</a>`
+            : `<p class="muted" style="text-align:center;">Open Crease on Android → Teams → Join and enter <strong>${esc(formatted)}</strong>.</p>
+               <a class="cta-secondary" href="${esc(PLAY_STORE_URL)}" target="_blank" rel="noopener noreferrer">Get Crease on Google Play</a>`
           }
         </div>
       `;
@@ -1058,7 +1160,7 @@
             <div style="margin-top:4px;font-size:14px;">
               ${i2Started ? `${esc(i2.battingTeam)} ${i2.runs}/${i2.wickets} (${Math.floor(i2.legalBalls/6)}.${i2.legalBalls%6})` : `${esc(i2.battingTeam)} · Yet to bat`}
             </div>
-            <div class="muted" style="margin-top:6px;font-size:12px;color:${completed ? 'var(--green)' : 'var(--muted)'};">${esc(resultText)}</div>
+            <div class="muted" style="margin-top:6px;font-size:12px;color:${completed ? 'var(--green)' : 'var(--ink-muted)'};">${esc(resultText)}</div>
           </a>
         `;
       }).join('');
@@ -1084,9 +1186,10 @@
         ${tableRows.length > 0 ? `
           <div class="glass" style="padding:14px 16px;">
             <div class="section-title" style="margin-bottom:10px;">Standings</div>
+            <div class="table-scroll">
             <table style="width:100%;border-collapse:collapse;font-size:13px;">
               <thead>
-                <tr class="muted" style="text-align:right;border-bottom:1px solid var(--border);">
+                <tr class="muted" style="text-align:right;border-bottom:1px solid var(--hairline-subtle);">
                   <th style="text-align:left;padding:6px 4px;">Team</th>
                   <th style="padding:6px 4px;">P</th>
                   <th style="padding:6px 4px;">W</th>
@@ -1097,7 +1200,7 @@
               </thead>
               <tbody>
                 ${tableRows.map((r, idx) => `
-                  <tr style="text-align:right;border-bottom:1px solid var(--border);">
+                  <tr style="text-align:right;border-bottom:1px solid var(--hairline-subtle);">
                     <td style="text-align:left;padding:8px 4px;font-weight:600;">${idx + 1}. ${esc(r.name)}</td>
                     <td style="padding:8px 4px;">${r.p}</td>
                     <td style="padding:8px 4px;">${r.w}</td>
@@ -1108,13 +1211,48 @@
                 `).join('')}
               </tbody>
             </table>
+            </div>
           </div>
         ` : ''}
         ${matchList.length > 0 ? `<div class="section-title">Matches (${matchList.length})</div>${matchCardsHtml}` : `<div class="glass muted">No matches synced for this tournament yet.</div>`}
       `;
     }
 
-    if (teamCode) {
+    function loadScorerHandover(code) {
+      const clean = String(code || '').replace(/[^0-9]/g, '');
+      if (clean.length !== 6) {
+        document.getElementById('app').innerHTML = `
+          <div class="glass">
+            <div class="section-title">Invalid scorer code</div>
+            <p class="muted" style="margin-top:8px;">Ask the current scorer for the latest 6-digit Crease handover code.</p>
+          </div>
+        `;
+        return;
+      }
+      const formatted = `${clean.slice(0, 3)} ${clean.slice(3)}`;
+      const intentUrl = buildAndroidIntentUrl('join-scorer', clean);
+      document.getElementById('app').innerHTML = `
+        <div class="glass">
+          <div class="muted" style="font-size:12px;font-weight:600;letter-spacing:0.8px;color:var(--green);">SCORER HANDOVER</div>
+          <h1 style="font-size:24px;font-weight:700;margin:6px 0 4px;">Take over live scoring</h1>
+          <p class="muted">Open the Crease Android app to seamlessly take over ball-by-ball scoring without duplicate deliveries.</p>
+          <div style="margin:18px 0;padding:16px;border-radius:16px;background:var(--green-soft);text-align:center;">
+            <div style="font-size:11px;font-weight:700;letter-spacing:1.2px;color:var(--green);">SCORER CODE</div>
+            <div style="font-size:34px;font-weight:700;letter-spacing:6px;color:var(--green);margin-top:4px;">${esc(formatted)}</div>
+          </div>
+          ${/Android/i.test(navigator.userAgent)
+            ? `<a class="cta-primary" href="${esc(intentUrl)}">Open in Crease App</a>
+               <a class="cta-secondary" href="${esc(PLAY_STORE_URL)}" target="_blank" rel="noopener noreferrer">Don't have Crease? Get it on Google Play</a>`
+            : `<p class="muted" style="text-align:center;">Open Crease on Android → Matches → Join scorer and enter <strong>${esc(formatted)}</strong>.</p>
+               <a class="cta-secondary" href="${esc(PLAY_STORE_URL)}" target="_blank" rel="noopener noreferrer">Get Crease on Google Play</a>`
+          }
+        </div>
+      `;
+    }
+
+    if (scorerCode) {
+      loadScorerHandover(scorerCode);
+    } else if (teamCode) {
       loadTeamInvite(teamCode);
     } else if (tournamentId) {
       if (!isValidUuid(tournamentId)) {
@@ -1123,8 +1261,7 @@
         if (/Android/i.test(navigator.userAgent)) {
           const openBtn = document.getElementById('open-app-btn');
           if (openBtn) {
-            const fallback = encodeURIComponent(window.location.href);
-            openBtn.href = `intent://tournament/${encodeURIComponent(tournamentId.trim())}#Intent;scheme=crease;package=app.awventures.crease;S.browser_fallback_url=${fallback};end`;
+            openBtn.href = buildAndroidIntentUrl('tournament', tournamentId.trim());
             openBtn.style.display = 'inline-flex';
           }
         }
@@ -1144,8 +1281,7 @@
         if (/Android/i.test(navigator.userAgent)) {
           const openBtn = document.getElementById('open-app-btn');
           if (openBtn) {
-            const fallback = encodeURIComponent(window.location.href);
-            openBtn.href = `intent://match/${encodeURIComponent(matchId.trim())}#Intent;scheme=crease;package=app.awventures.crease;S.browser_fallback_url=${fallback};end`;
+            openBtn.href = buildAndroidIntentUrl('match', matchId.trim());
             openBtn.style.display = 'inline-flex';
           }
         }

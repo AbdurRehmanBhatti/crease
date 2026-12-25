@@ -325,15 +325,23 @@ class _ScoringScreenState extends State<ScoringScreen> {
     _recordingBall = true;
     DerivedInningsState? promptBowlerFor;
     try {
-      final state = _matchState;
-      if (state == null) return;
-      final inn = state.activeInnings;
+      var currentState = _matchState;
+      if (currentState == null) return;
+      var inn = currentState.activeInnings;
       if (inn.isComplete) {
         _showSnack(
           'Innings is complete. Start next innings or open Match Center.',
         );
         return;
       }
+      if (_needsCombinedOpeners(currentState)) {
+        final ready = await _openOpeningPlayersSheet(currentState);
+        if (!ready || !mounted) return;
+        currentState = _matchState;
+        if (currentState == null) return;
+        inn = currentState.activeInnings;
+      }
+      final state = currentState;
       if (inn.strikerId.isEmpty) {
         await _openSelectNextBatterSheet(state, forNonStriker: false);
         return;
@@ -738,7 +746,14 @@ class _ScoringScreenState extends State<ScoringScreen> {
 
   Future<void> _openExtrasSheet(ExtraType type) async {
     if (_recordingBall || _bowlerSheetOpen) return;
-    final state = _matchState;
+    var state = _matchState;
+    if (state != null) {
+      if (_needsCombinedOpeners(state)) {
+        final ready = await _openOpeningPlayersSheet(state);
+        if (!ready || !mounted) return;
+        state = _matchState;
+      }
+    }
     if (state != null) {
       final inn = state.activeInnings;
       if (inn.needsNextBatter) {
@@ -773,8 +788,14 @@ class _ScoringScreenState extends State<ScoringScreen> {
     WicketType initialType = WicketType.caught,
   }) async {
     if (_recordingBall || _bowlerSheetOpen) return;
-    final state = _matchState;
+    var state = _matchState;
     if (state == null) return;
+    if (_needsCombinedOpeners(state)) {
+      final ready = await _openOpeningPlayersSheet(state);
+      if (!ready || !mounted) return;
+      state = _matchState;
+      if (state == null) return;
+    }
     final inn = state.activeInnings;
     if (inn.needsNextBatter) {
       await _openSelectNextBatterSheet(
@@ -928,6 +949,104 @@ class _ScoringScreenState extends State<ScoringScreen> {
       onHandOver: () => showHandOverScoringSheet(context, state),
       onAbandonMatch: () => _abandonMatch(state),
     );
+  }
+
+  bool _needsCombinedOpeners(DerivedMatchState state) {
+    final inn = state.activeInnings;
+    final isOpeningInnings = !_events.any(
+      (e) => !e.voided && e.inningsNumber == inn.inningsNumber,
+    );
+    if (!isOpeningInnings) return false;
+    final missingOpeners = (inn.strikerId.isEmpty ? 1 : 0) +
+        (!inn.isLastManStanding && inn.nonStrikerId.isEmpty ? 1 : 0) +
+        (inn.currentBowlerId.isEmpty ? 1 : 0);
+    return missingOpeners >= 2;
+  }
+
+  Future<bool> _openOpeningPlayersSheet(DerivedMatchState state) async {
+    final inn = state.activeInnings;
+    var applied = false;
+    await showOpeningPlayersSheet(
+      context,
+      state,
+      onConfirm: (picked) async {
+        final store = LocalEventStore.instance;
+        final strikerRes = await store.addPlayerToMatchSide(
+          widget.matchId,
+          side: inn.battingSide,
+          playerName: picked.striker,
+          addToOwnedSquad:
+              !LocalEventStore.isPlaceholderPlayerName(picked.striker),
+        );
+        final strikerId = strikerRes?.playerId;
+        var updatedCfg = strikerRes?.config ?? _config;
+
+        String? nonStrikerId;
+        if (picked.nonStriker != null && picked.nonStriker!.isNotEmpty) {
+          final nsRes = await store.addPlayerToMatchSide(
+            widget.matchId,
+            side: inn.battingSide,
+            playerName: picked.nonStriker!,
+            addToOwnedSquad:
+                !LocalEventStore.isPlaceholderPlayerName(picked.nonStriker!),
+          );
+          nonStrikerId = nsRes?.playerId;
+          updatedCfg = nsRes?.config ?? updatedCfg;
+        }
+
+        final bowlerRes = await store.addPlayerToMatchSide(
+          widget.matchId,
+          side: inn.bowlingSide,
+          playerName: picked.bowler,
+          addToOwnedSquad:
+              !LocalEventStore.isPlaceholderPlayerName(picked.bowler),
+        );
+        final bowlerId = bowlerRes?.playerId;
+        updatedCfg = bowlerRes?.config ?? updatedCfg;
+
+        if (strikerId == null ||
+            strikerId.isEmpty ||
+            bowlerId == null ||
+            bowlerId.isEmpty) {
+          throw StateError('Could not resolve opening players.');
+        }
+
+        if (updatedCfg != null &&
+            (inn.inningsNumber == 1 || inn.inningsNumber == 2)) {
+          updatedCfg = inn.inningsNumber == 1
+              ? updatedCfg.copyWith(
+                  openingStriker1Id: strikerId,
+                  openingNonStriker1Id: nonStrikerId,
+                  openingBowler1Id: bowlerId,
+                )
+              : updatedCfg.copyWith(
+                  openingStriker2Id: strikerId,
+                  openingNonStriker2Id: nonStrikerId,
+                  openingBowler2Id: bowlerId,
+                );
+          await store.saveMatch(updatedCfg);
+        }
+
+        final updatedEvents = await store.getBallEvents(widget.matchId);
+        if (!mounted) return;
+        setState(() {
+          if (updatedCfg != null) _config = updatedCfg;
+          _events = updatedEvents;
+          if (inn.inningsNumber >= 3) {
+            _manualStriker = strikerId;
+            _manualNonStriker = nonStrikerId;
+            _manualBowler = bowlerId;
+          } else {
+            _manualStriker = null;
+            _manualNonStriker = null;
+            _manualBowler = null;
+          }
+        });
+        applied = true;
+        _syncInBackground();
+      },
+    );
+    return applied;
   }
 
   Future<void> _openSelectNextBatterSheet(
@@ -1152,10 +1271,9 @@ class _ScoringScreenState extends State<ScoringScreen> {
     final targetRuns =
         targetInnings == 4 && state.innings3 != null ? state.innings3!.totalRuns + 1 : null;
 
-    final confirmed = await showModalBottomSheet<bool>(
+    final confirmed = await showCreaseSheet<bool>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      wrapInGlass: false,
       builder: (ctx) {
         final c = ctx.crease;
         return StatefulBuilder(
@@ -1414,9 +1532,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
   }
 
   void _showSnack(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+    showCreaseToast(context, message);
   }
 
   bool get _isGuestAccount => !isSignedInAccount();
@@ -1429,7 +1545,7 @@ class _ScoringScreenState extends State<ScoringScreen> {
           'Sign in to save this scorecard, get a live share link, and keep your career stats.',
     );
     if (done != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
+      showCreaseToast(context, done);
       _load();
     }
   }
@@ -2098,8 +2214,6 @@ class _BroadcastEventPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
-
     final (Color bg, Color fg, Color badgeBg, Color badgeFg, IconData icon) =
         switch (tone) {
       _BroadcastCueTone.boundary => (
@@ -2125,7 +2239,7 @@ class _BroadcastEventPill extends StatelessWidget {
         ),
     };
 
-    final pill = Container(
+    return Container(
       padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
       decoration: BoxDecoration(
         color: bg,
@@ -2183,24 +2297,6 @@ class _BroadcastEventPill extends StatelessWidget {
         ],
       ),
     );
-
-    if (disableAnimations) return pill;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.0, end: 1.0),
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
-      builder: (_, t, child) => Opacity(
-        opacity: t,
-        child: Transform.translate(
-          offset: Offset(0, (1 - t) * -10),
-          child: Transform.scale(
-            scale: 0.92 + 0.08 * t,
-            child: child,
-          ),
-        ),
-      ),
-      child: pill,
-    );
   }
 }
 
@@ -2216,82 +2312,82 @@ class _UndoRedoPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
 
-    final pill = Material(
-      color: c.heroSurface,
-      borderRadius: BorderRadius.circular(999),
-      elevation: 0,
-      clipBehavior: Clip.antiAlias,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 5, 6, 5),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: c.heroHairline),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.22),
-              blurRadius: 14,
-              offset: const Offset(0, 5),
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.undo_rounded,
-              size: 14,
-              color: c.heroInkSecondary,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              'Undid ($shortMark)',
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: c.heroInkPrimary,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 12,
-                  ),
-            ),
-            const SizedBox(width: 8),
-            InkWell(
-              onTap: onRedo,
+    return Semantics(
+      button: true,
+      label: 'Redo undone delivery $shortMark',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onRedo,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+          child: Center(
+            widthFactor: 1,
+            child: Material(
+              color: c.heroSurface,
               borderRadius: BorderRadius.circular(999),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              elevation: 0,
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onRedo,
+                borderRadius: BorderRadius.circular(999),
+                child: Container(
+                padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
                 decoration: BoxDecoration(
-                  color: c.heroAccentGreen,
                   borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: c.heroHairline),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.22),
+                      blurRadius: 14,
+                      offset: const Offset(0, 5),
+                    ),
+                  ],
                 ),
-                child: Text(
-                  'Redo',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: c.onPitchGreen,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 11.5,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.undo_rounded,
+                      size: 14,
+                      color: c.heroInkSecondary,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Undid ($shortMark)',
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            color: c.heroInkPrimary,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12,
+                          ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
                       ),
+                      decoration: BoxDecoration(
+                        color: c.heroAccentGreen,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        'Redo',
+                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                              color: c.onPitchGreen,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 11.5,
+                            ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
+              ),
             ),
-          ],
+          ),
         ),
       ),
-    );
-
-    if (disableAnimations) return pill;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.0, end: 1.0),
-      duration: const Duration(milliseconds: 190),
-      curve: Curves.easeOutCubic,
-      builder: (_, t, child) => Opacity(
-        opacity: t,
-        child: Transform.translate(
-          offset: Offset(0, (1 - t) * -8),
-          child: child,
-        ),
-      ),
-      child: pill,
     );
   }
 }

@@ -430,6 +430,7 @@ extension LocalEventStoreTournaments on LocalEventStore {
     String query, {
     int limit = 10,
     Set<String> excludeIds = const {},
+    void Function()? onError,
   }) async {
     final clean = query.trim();
     if (clean.length < 2) return const [];
@@ -486,6 +487,7 @@ extension LocalEventStoreTournaments on LocalEventStore {
       }
       return out;
     } catch (_) {
+      onError?.call();
       return const [];
     }
   }

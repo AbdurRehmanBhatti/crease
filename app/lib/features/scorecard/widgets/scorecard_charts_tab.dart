@@ -17,6 +17,7 @@ class ScorecardChartsTab extends StatefulWidget {
     required this.hasBothInnings,
     required this.selectedInnings,
     required this.onSelectInnings,
+    this.onChartScrubChanged,
   });
 
   final DerivedMatchState state;
@@ -24,6 +25,7 @@ class ScorecardChartsTab extends StatefulWidget {
   final bool hasBothInnings;
   final int selectedInnings;
   final ValueChanged<int> onSelectInnings;
+  final ValueChanged<bool>? onChartScrubChanged;
 
   @override
   State<ScorecardChartsTab> createState() => _ScorecardChartsTabState();
@@ -33,6 +35,29 @@ class _ScorecardChartsTabState extends State<ScorecardChartsTab> {
   int? _selectedWormOver;
   double? _wormScrubFraction;
   int? _selectedManhattanIndex;
+  int _activeChartPointers = 0;
+
+  void _setChartPointerActive(bool active) {
+    final prev = _activeChartPointers > 0;
+    _activeChartPointers =
+        (_activeChartPointers + (active ? 1 : -1)).clamp(0, 10);
+    final next = _activeChartPointers > 0;
+    if (prev != next) {
+      widget.onChartScrubChanged?.call(next);
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_activeChartPointers > 0) {
+      final cb = widget.onChartScrubChanged;
+      _activeChartPointers = 0;
+      if (cb != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => cb(false));
+      }
+    }
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant ScorecardChartsTab oldWidget) {
@@ -46,13 +71,16 @@ class _ScorecardChartsTabState extends State<ScorecardChartsTab> {
     double dx,
     double width,
     int maxOvers, {
+    required bool isRtl,
     bool continuous = false,
   }) {
     if (maxOvers <= 0) return;
-    const leftPad = 28.0;
-    const rightPad = 6.0;
-    final chartW = (width - leftPad - rightPad).clamp(1.0, double.infinity);
-    final rel = ((dx - leftPad) / chartW).clamp(0.0, 1.0);
+    const axisPad = 28.0;
+    const edgePad = 6.0;
+    final chartStart = isRtl ? edgePad : axisPad;
+    final chartW = (width - axisPad - edgePad).clamp(1.0, double.infinity);
+    final rawRel = ((dx - chartStart) / chartW).clamp(0.0, 1.0);
+    final rel = isRtl ? (1.0 - rawRel) : rawRel;
     final over = (rel * maxOvers).round().clamp(1, maxOvers);
     final nextFraction = continuous ? rel : null;
     if (over != _selectedWormOver) {
@@ -66,11 +94,19 @@ class _ScorecardChartsTabState extends State<ScorecardChartsTab> {
     }
   }
 
-  void _scrubManhattan(double dx, double width, int count, {bool toggle = false}) {
+  void _scrubManhattan(
+    double dx,
+    double width,
+    int count, {
+    required bool isRtl,
+    bool toggle = false,
+  }) {
     if (count <= 0) return;
-    const leftPad = 24.0;
-    final chartW = (width - leftPad).clamp(1.0, double.infinity);
-    final rel = ((dx - leftPad) / chartW).clamp(0.0, 0.9999);
+    const axisPad = 24.0;
+    final chartStart = isRtl ? 0.0 : axisPad;
+    final chartW = (width - axisPad).clamp(1.0, double.infinity);
+    final rawRel = ((dx - chartStart) / chartW).clamp(0.0, 0.9999);
+    final rel = isRtl ? (1.0 - rawRel).clamp(0.0, 0.9999) : rawRel;
     final idx = (rel * count).floor().clamp(0, count - 1);
     if (toggle && idx == _selectedManhattanIndex) {
       HapticFeedback.selectionClick();
@@ -94,6 +130,7 @@ class _ScorecardChartsTabState extends State<ScorecardChartsTab> {
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
     final state = widget.state;
     final innings = widget.innings;
     final worm1 = MatchInsights.wormPoints(state.innings1);
@@ -170,9 +207,9 @@ class _ScorecardChartsTabState extends State<ScorecardChartsTab> {
                                       horizontal: 8,
                                       vertical: 4,
                                     ),
-                                    minimumSize: const Size(48, 36),
+                                    minimumSize: const Size(48, 48),
                                     tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
+                                        MaterialTapTargetSize.padded,
                                   ),
                                   child: Text(
                                     'Clear',
@@ -187,16 +224,25 @@ class _ScorecardChartsTabState extends State<ScorecardChartsTab> {
                                         ),
                                   ),
                                 )
-                              : Text(
-                                  'Tap or drag',
-                                  maxLines: 1,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelMedium
-                                      ?.copyWith(
-                                        fontSize: 11,
-                                        color: c.inkSecondary,
-                                      ),
+                              : ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 48,
+                                  ),
+                                  child: Align(
+                                    alignment: AlignmentDirectional.centerEnd,
+                                    widthFactor: 1,
+                                    child: Text(
+                                      'Tap or drag',
+                                      maxLines: 1,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelMedium
+                                          ?.copyWith(
+                                            fontSize: 11,
+                                            color: c.inkSecondary,
+                                          ),
+                                    ),
+                                  ),
                                 ),
                         ),
                       ),
@@ -267,58 +313,76 @@ class _ScorecardChartsTabState extends State<ScorecardChartsTab> {
               const SizedBox(height: 10),
               SizedBox(
                 height: 172,
-                child: LayoutBuilder(
-                  builder: (context, constraints) => GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapDown: (d) => _scrubWorm(
-                      d.localPosition.dx,
-                      constraints.maxWidth,
-                      maxWormOvers,
-                    ),
-                    onHorizontalDragStart: (d) => _scrubWorm(
-                      d.localPosition.dx,
-                      constraints.maxWidth,
-                      maxWormOvers,
-                      continuous: true,
-                    ),
-                    onHorizontalDragUpdate: (d) => _scrubWorm(
-                      d.localPosition.dx,
-                      constraints.maxWidth,
-                      maxWormOvers,
-                      continuous: true,
-                    ),
-                    onHorizontalDragEnd: (_) {
-                      if (_wormScrubFraction != null) {
-                        setState(() => _wormScrubFraction = null);
-                      }
-                    },
-                    onHorizontalDragCancel: () {
-                      if (_wormScrubFraction != null) {
-                        setState(() => _wormScrubFraction = null);
-                      }
-                    },
-                    child: TweenAnimationBuilder<double>(
-                      tween: Tween(begin: 0.0, end: 1.0),
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 460),
-                      curve: Curves.easeOutCubic,
-                      builder: (_, progress, _) => CustomPaint(
-                        painter: _WormPainter(
-                          series1: worm1,
-                          series2: worm2,
-                          color1: c.chartSecondary,
-                          color2: c.pitchGreen,
-                          wicketColor: c.wicketRed,
-                          gridColor: c.hairlineSubtle,
-                          labelColor: c.inkSecondary,
-                          selectedOver: activeWormOver,
-                          scrubFraction: _wormScrubFraction,
-                          guideColor: c.inkPrimary.withValues(alpha: 0.28),
-                          surfaceColor: c.surfaceGlass,
-                          progress: progress,
+                child: Semantics(
+                  label: activeWormOver != null
+                      ? 'Worm graph, after over $activeWormOver'
+                          '${pt1 != null ? ', ${state.innings1.battingTeam} ${pt1.cumulativeRuns} runs' : ''}'
+                          '${pt2 != null && state.innings2 != null ? ', ${state.innings2!.battingTeam} ${pt2.cumulativeRuns} runs' : ''}'
+                      : maxWormOvers > 0
+                          ? 'Worm graph showing cumulative runs across $maxWormOvers overs. Tap or drag horizontally to inspect each over.'
+                          : 'Worm graph, no overs bowled yet.',
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => Listener(
+                      onPointerDown: (_) => _setChartPointerActive(true),
+                      onPointerUp: (_) => _setChartPointerActive(false),
+                      onPointerCancel: (_) => _setChartPointerActive(false),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapDown: (d) => _scrubWorm(
+                          d.localPosition.dx,
+                          constraints.maxWidth,
+                          maxWormOvers,
+                          isRtl: isRtl,
                         ),
-                        size: Size.infinite,
+                        onHorizontalDragStart: (d) => _scrubWorm(
+                          d.localPosition.dx,
+                          constraints.maxWidth,
+                          maxWormOvers,
+                          isRtl: isRtl,
+                          continuous: true,
+                        ),
+                        onHorizontalDragUpdate: (d) => _scrubWorm(
+                          d.localPosition.dx,
+                          constraints.maxWidth,
+                          maxWormOvers,
+                          isRtl: isRtl,
+                          continuous: true,
+                        ),
+                        onHorizontalDragEnd: (_) {
+                          if (_wormScrubFraction != null) {
+                            setState(() => _wormScrubFraction = null);
+                          }
+                        },
+                        onHorizontalDragCancel: () {
+                          if (_wormScrubFraction != null) {
+                            setState(() => _wormScrubFraction = null);
+                          }
+                        },
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween(begin: 0.0, end: 1.0),
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 460),
+                          curve: Curves.easeOutCubic,
+                          builder: (_, progress, _) => CustomPaint(
+                            painter: _WormPainter(
+                              series1: worm1,
+                              series2: worm2,
+                              color1: c.chartSecondary,
+                              color2: c.pitchGreen,
+                              wicketColor: c.wicketRed,
+                              gridColor: c.hairlineSubtle,
+                              labelColor: c.inkSecondary,
+                              selectedOver: activeWormOver,
+                              scrubFraction: _wormScrubFraction,
+                              guideColor: c.inkPrimary.withValues(alpha: 0.28),
+                              surfaceColor: c.surfaceGlass,
+                              isRtl: isRtl,
+                              progress: progress,
+                            ),
+                            size: Size.infinite,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -375,8 +439,8 @@ class _ScorecardChartsTabState extends State<ScorecardChartsTab> {
                                 horizontal: 8,
                                 vertical: 4,
                               ),
-                              minimumSize: const Size(48, 36),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              minimumSize: const Size(48, 48),
+                              tapTargetSize: MaterialTapTargetSize.padded,
                             ),
                             child: Text(
                               'Clear',
@@ -390,15 +454,22 @@ class _ScorecardChartsTabState extends State<ScorecardChartsTab> {
                                   ),
                             ),
                           )
-                        : Text(
-                            'Tap a bar',
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelMedium
-                                ?.copyWith(
-                                  fontSize: 11,
-                                  color: c.inkSecondary,
-                                ),
+                        : ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              widthFactor: 1,
+                              child: Text(
+                                'Tap a bar',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelMedium
+                                    ?.copyWith(
+                                      fontSize: 11,
+                                      color: c.inkSecondary,
+                                    ),
+                              ),
+                            ),
                           ),
                   ],
                 ],
@@ -406,44 +477,60 @@ class _ScorecardChartsTabState extends State<ScorecardChartsTab> {
               const SizedBox(height: 10),
               SizedBox(
                 height: 146,
-                child: LayoutBuilder(
-                  builder: (context, constraints) => GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapDown: (d) => _scrubManhattan(
-                      d.localPosition.dx,
-                      constraints.maxWidth,
-                      overs.length,
-                      toggle: true,
-                    ),
-                    onHorizontalDragStart: (d) => _scrubManhattan(
-                      d.localPosition.dx,
-                      constraints.maxWidth,
-                      overs.length,
-                    ),
-                    onHorizontalDragUpdate: (d) => _scrubManhattan(
-                      d.localPosition.dx,
-                      constraints.maxWidth,
-                      overs.length,
-                    ),
-                    child: TweenAnimationBuilder<double>(
-                      key: ValueKey('man-${widget.selectedInnings}'),
-                      tween: Tween(begin: 0.0, end: 1.0),
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 420),
-                      curve: Curves.easeOutCubic,
-                      builder: (_, progress, _) => CustomPaint(
-                        painter: _ManhattanPainter(
-                          overs: overs,
-                          barColor: c.pitchGreen,
-                          wicketColor: c.wicketRed,
-                          gridColor: c.hairlineSubtle,
-                          labelColor: c.inkSecondary,
-                          valueColor: c.inkPrimary,
-                          selectedIndex: activeManhattanIdx,
-                          progress: progress,
+                child: Semantics(
+                  label: activeManhattanIdx != null
+                      ? 'Manhattan chart, over ${overs[activeManhattanIdx].overNumber} by ${overs[activeManhattanIdx].bowler}, ${overs[activeManhattanIdx].runsInOver} runs, ${overs[activeManhattanIdx].wicketsInOver} wickets.'
+                      : overs.isNotEmpty
+                          ? 'Manhattan runs-per-over bar chart, ${overs.length} overs, ${innings.totalRuns} total runs. Tap or drag horizontally to inspect an over.'
+                          : 'Manhattan chart, no overs bowled yet.',
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => Listener(
+                      onPointerDown: (_) => _setChartPointerActive(true),
+                      onPointerUp: (_) => _setChartPointerActive(false),
+                      onPointerCancel: (_) => _setChartPointerActive(false),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapDown: (d) => _scrubManhattan(
+                          d.localPosition.dx,
+                          constraints.maxWidth,
+                          overs.length,
+                          isRtl: isRtl,
+                          toggle: true,
                         ),
-                        size: Size.infinite,
+                        onHorizontalDragStart: (d) => _scrubManhattan(
+                          d.localPosition.dx,
+                          constraints.maxWidth,
+                          overs.length,
+                          isRtl: isRtl,
+                        ),
+                        onHorizontalDragUpdate: (d) => _scrubManhattan(
+                          d.localPosition.dx,
+                          constraints.maxWidth,
+                          overs.length,
+                          isRtl: isRtl,
+                        ),
+                        child: TweenAnimationBuilder<double>(
+                          key: ValueKey('man-${widget.selectedInnings}'),
+                          tween: Tween(begin: 0.0, end: 1.0),
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 420),
+                          curve: Curves.easeOutCubic,
+                          builder: (_, progress, _) => CustomPaint(
+                            painter: _ManhattanPainter(
+                              overs: overs,
+                              barColor: c.pitchGreen,
+                              wicketColor: c.wicketRed,
+                              gridColor: c.hairlineSubtle,
+                              labelColor: c.inkSecondary,
+                              valueColor: c.inkPrimary,
+                              selectedIndex: activeManhattanIdx,
+                              isRtl: isRtl,
+                              progress: progress,
+                            ),
+                            size: Size.infinite,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -666,6 +753,7 @@ class _WormPainter extends CustomPainter {
     this.scrubFraction,
     required this.guideColor,
     required this.surfaceColor,
+    this.isRtl = false,
     this.progress = 1.0,
   });
 
@@ -680,6 +768,7 @@ class _WormPainter extends CustomPainter {
   final double? scrubFraction;
   final Color guideColor;
   final Color surfaceColor;
+  final bool isRtl;
   final double progress;
 
   void _drawLabel(
@@ -715,12 +804,15 @@ class _WormPainter extends CustomPainter {
     final all = [...series1, ...series2];
     if (all.isEmpty) return;
 
-    const leftPad = 28.0;
-    const rightPad = 6.0;
+    const axisPad = 28.0;
+    const edgePad = 6.0;
     const bottomPad = 18.0;
     const topPad = 8.0;
-    final chartW = size.width - leftPad - rightPad;
+    final leftPad = isRtl ? edgePad : axisPad;
+    final chartW = size.width - axisPad - edgePad;
     final chartH = size.height - bottomPad - topPad;
+    double xForFraction(double frac) =>
+        isRtl ? (leftPad + (1.0 - frac) * chartW) : (leftPad + frac * chartW);
 
     final maxOvers = all.fold<int>(1, (p, e) => e.over > p ? e.over : p);
     final maxRuns = all.fold<int>(
@@ -742,26 +834,33 @@ class _WormPainter extends CustomPainter {
       _drawLabel(
         canvas,
         '${(maxRuns * frac).round()}',
-        Offset(leftPad - 6, y - 6),
-        align: TextAlign.right,
+        Offset(isRtl ? leftPad + chartW + 6 : leftPad - 6, y - 6),
+        align: isRtl ? TextAlign.left : TextAlign.right,
       );
     }
 
     // Accurate X-axis labels: origin is 0 overs; each over plots at over/maxOvers
-    _drawLabel(canvas, '0', Offset(leftPad, size.height - 13));
+    _drawLabel(
+      canvas,
+      '0',
+      Offset(xForFraction(0), size.height - 13),
+      align: isRtl ? TextAlign.right : TextAlign.left,
+    );
     if (maxOvers <= 5) {
       for (var ov = 1; ov <= maxOvers; ov++) {
-        final x = leftPad + (ov / maxOvers) * chartW;
+        final x = xForFraction(ov / maxOvers);
         _drawLabel(
           canvas,
           'Ov $ov',
           Offset(x, size.height - 13),
-          align: ov == maxOvers ? TextAlign.right : TextAlign.center,
+          align: ov == maxOvers
+              ? (isRtl ? TextAlign.left : TextAlign.right)
+              : TextAlign.center,
         );
       }
     } else {
       final mid = (maxOvers / 2).round();
-      final midX = leftPad + (mid / maxOvers) * chartW;
+      final midX = xForFraction(mid / maxOvers);
       _drawLabel(
         canvas,
         'Ov $mid',
@@ -771,8 +870,8 @@ class _WormPainter extends CustomPainter {
       _drawLabel(
         canvas,
         'Ov $maxOvers',
-        Offset(leftPad + chartW, size.height - 13),
-        align: TextAlign.right,
+        Offset(xForFraction(1.0), size.height - 13),
+        align: isRtl ? TextAlign.left : TextAlign.right,
       );
     }
 
@@ -780,8 +879,8 @@ class _WormPainter extends CustomPainter {
     if (selectedOver != null &&
         selectedOver! >= 1 &&
         selectedOver! <= maxOvers) {
-      final frac = scrubFraction ?? (selectedOver! / maxOvers);
-      final gx = leftPad + frac.clamp(0.0, 1.0) * chartW;
+      final frac = (scrubFraction ?? (selectedOver! / maxOvers)).clamp(0.0, 1.0);
+      final gx = xForFraction(frac);
       canvas.drawLine(
         Offset(gx, topPad),
         Offset(gx, topPad + chartH),
@@ -804,11 +903,12 @@ class _WormPainter extends CustomPainter {
         ..strokeJoin = StrokeJoin.round;
       final wktPaint = Paint()..color = wicketColor;
 
-      final path = Path()..moveTo(leftPad, topPad + chartH);
-      final fillPath = Path()..moveTo(leftPad, topPad + chartH);
-      double lastX = leftPad;
+      final startX = xForFraction(0);
+      final path = Path()..moveTo(startX, topPad + chartH);
+      final fillPath = Path()..moveTo(startX, topPad + chartH);
+      double lastX = startX;
       for (final p in pts) {
-        final x = leftPad + (p.over / maxOvers) * chartW;
+        final x = xForFraction(p.over / maxOvers);
         final y = topPad + chartH - ((p.cumulativeRuns / maxRuns) * chartH);
         path.lineTo(x, y);
         fillPath.lineTo(x, y);
@@ -832,7 +932,7 @@ class _WormPainter extends CustomPainter {
       canvas.drawPath(path, linePaint);
 
       for (final p in pts) {
-        final x = leftPad + (p.over / maxOvers) * chartW;
+        final x = xForFraction(p.over / maxOvers);
         final y = topPad + chartH - ((p.cumulativeRuns / maxRuns) * chartH);
         if (p.wickets > 0) {
           canvas.drawCircle(
@@ -863,11 +963,12 @@ class _WormPainter extends CustomPainter {
     }
 
     canvas.save();
+    final clipW = (chartW + 16) * progress.clamp(0.0, 1.0);
     canvas.clipRect(
       Rect.fromLTWH(
-        leftPad - 8,
+        isRtl ? (leftPad + chartW + 8 - clipW) : (leftPad - 8),
         0,
-        (chartW + 16) * progress.clamp(0.0, 1.0),
+        clipW,
         size.height,
       ),
     );
@@ -882,6 +983,7 @@ class _WormPainter extends CustomPainter {
       oldDelegate.series2 != series2 ||
       oldDelegate.selectedOver != selectedOver ||
       oldDelegate.scrubFraction != scrubFraction ||
+      oldDelegate.isRtl != isRtl ||
       oldDelegate.progress != progress ||
       oldDelegate.color1 != color1 ||
       oldDelegate.color2 != color2 ||
@@ -900,6 +1002,7 @@ class _ManhattanPainter extends CustomPainter {
     required this.labelColor,
     required this.valueColor,
     required this.selectedIndex,
+    this.isRtl = false,
     this.progress = 1.0,
   });
 
@@ -910,6 +1013,7 @@ class _ManhattanPainter extends CustomPainter {
   final Color labelColor;
   final Color valueColor;
   final int? selectedIndex;
+  final bool isRtl;
   final double progress;
 
   void _drawLabel(
@@ -944,10 +1048,11 @@ class _ManhattanPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (overs.isEmpty) return;
-    const leftPad = 24.0;
+    const axisPad = 24.0;
     const bottomPad = 18.0;
     const topPad = 18.0;
-    final chartW = size.width - leftPad;
+    final leftPad = isRtl ? 0.0 : axisPad;
+    final chartW = size.width - axisPad;
     final chartH = size.height - bottomPad - topPad;
 
     final maxRuns = overs.fold<int>(
@@ -960,12 +1065,16 @@ class _ManhattanPainter extends CustomPainter {
       ..strokeWidth = 1;
     for (final frac in const [0.0, 0.5, 1.0]) {
       final y = topPad + chartH * (1 - frac);
-      canvas.drawLine(Offset(leftPad, y), Offset(size.width, y), gridPaint);
+      canvas.drawLine(
+        Offset(leftPad, y),
+        Offset(leftPad + chartW, y),
+        gridPaint,
+      );
       _drawLabel(
         canvas,
         '${(maxRuns * frac).round()}',
-        Offset(leftPad - 6, y - 6),
-        align: TextAlign.right,
+        Offset(isRtl ? leftPad + chartW + 6 : leftPad - 6, y - 6),
+        align: isRtl ? TextAlign.left : TextAlign.right,
       );
     }
 
@@ -978,7 +1087,9 @@ class _ManhattanPainter extends CustomPainter {
       final isSelected = selectedIndex == i;
       final isDimmed = selectedIndex != null && !isSelected;
       final h = (ov.runsInOver / maxRuns) * chartH * progress.clamp(0.0, 1.0);
-      final cx = leftPad + i * slotWidth + slotWidth / 2;
+      final cx = isRtl
+          ? (leftPad + chartW - (i + 0.5) * slotWidth)
+          : (leftPad + i * slotWidth + slotWidth / 2);
       final left = cx - barWidth / 2;
       final top = topPad + chartH - h;
 
@@ -1042,6 +1153,7 @@ class _ManhattanPainter extends CustomPainter {
   bool shouldRepaint(covariant _ManhattanPainter oldDelegate) =>
       oldDelegate.overs != overs ||
       oldDelegate.selectedIndex != selectedIndex ||
+      oldDelegate.isRtl != isRtl ||
       oldDelegate.progress != progress ||
       oldDelegate.barColor != barColor ||
       oldDelegate.wicketColor != wicketColor ||

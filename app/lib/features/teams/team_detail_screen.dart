@@ -561,8 +561,8 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
                                     size: 52,
                                     highlighted: _profile.isMyTeam,
                                   ),
-                                  Positioned(
-                                    right: -3,
+                                  PositionedDirectional(
+                                    end: -3,
                                     bottom: -3,
                                     child: Container(
                                       width: 22,
@@ -576,17 +576,17 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
                                         ),
                                       ),
                                       child: _uploadingLogo
-                                          ? const Padding(
-                                              padding: EdgeInsets.all(4),
+                                          ? Padding(
+                                              padding: const EdgeInsets.all(4),
                                               child: CircularProgressIndicator(
                                                 strokeWidth: 2,
-                                                color: Colors.white,
+                                                color: c.onPitchGreen,
                                               ),
                                             )
-                                          : const Icon(
+                                          : Icon(
                                               Icons.camera_alt_rounded,
                                               size: 11,
-                                              color: Colors.white,
+                                              color: c.onPitchGreen,
                                             ),
                                     ),
                                   ),
@@ -654,13 +654,10 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
                                           Clipboard.setData(
                                             ClipboardData(text: code),
                                           );
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(
-                                            SnackBar(
-                                              content: Text(
-                                                'Team ID $code copied · share with opponents at the toss',
-                                              ),
-                                            ),
+                                          showCreaseToast(
+                                            context,
+                                            'Team ID $code copied · share with opponents at the toss',
+                                            icon: Icons.copy_rounded,
                                           );
                                         },
                                         child: Container(
@@ -1175,128 +1172,168 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
               color: c.pitchGreen,
               backgroundColor: c.surfaceGlass,
               onRefresh: _onManualRefresh,
-              child: ListView(
+              child: CustomScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(20, 12, 20, 32 + bottomInset),
-                children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Players (${_profile.players.length})',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    if (_canEdit && sortedPlayers.isNotEmpty)
-                      TextButton.icon(
-                        onPressed: _addPlayer,
-                        icon: const Icon(
-                          Icons.person_add_alt_1_rounded,
-                          size: 17,
-                        ),
-                        label: const Text('Add player'),
-                      )
-                    else if (!_canEdit)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Text(
-                          widget.readOnlyPublic
-                              ? 'Public club'
-                              : _isSaved
-                                  ? 'Squad member'
-                                  : 'Read-only',
-                          style: Theme.of(context).textTheme.labelMedium,
-                        ),
-                      ),
-                  ],
-                ),
-                if (_canEdit && sortedPlayers.isEmpty)
-                  const SizedBox(height: 8),
-                GlassSurface(
-                  padding: sortedPlayers.isEmpty
-                      ? const EdgeInsets.all(18)
-                      : const EdgeInsets.symmetric(vertical: 4),
-                  child: sortedPlayers.isEmpty
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Build your squad',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              _canEdit
-                                  ? 'Add players manually or invite teammates with a 6-digit code so they can join and link their stats.'
-                                  : 'No players recorded for this team yet.',
-                              style: Theme.of(context).textTheme.bodyMedium,
-                            ),
-                            if (_canEdit) ...[
-                              const SizedBox(height: 14),
-                              Row(
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                    sliver: SliverToBoxAdapter(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'Players (${_profile.players.length})',
+                                style: Theme.of(context).textTheme.titleSmall,
+                              ),
+                              if (_canEdit && sortedPlayers.isNotEmpty)
+                                TextButton.icon(
+                                  onPressed: _addPlayer,
+                                  icon: const Icon(
+                                    Icons.person_add_alt_1_rounded,
+                                    size: 17,
+                                  ),
+                                  label: const Text('Add player'),
+                                )
+                              else if (!_canEdit)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: Text(
+                                    widget.readOnlyPublic
+                                        ? 'Public club'
+                                        : _isSaved
+                                            ? 'Squad member'
+                                            : 'Read-only',
+                                    style:
+                                        Theme.of(context).textTheme.labelMedium,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          if (_canEdit && sortedPlayers.isEmpty)
+                            const SizedBox(height: 8),
+                          if (sortedPlayers.isEmpty)
+                            GlassSurface(
+                              padding: const EdgeInsets.all(18),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Expanded(
-                                    child: FilledButton.icon(
-                                      onPressed: _addPlayer,
-                                      icon: const Icon(
-                                        Icons.person_add_alt_1_rounded,
-                                        size: 17,
-                                      ),
-                                      label: const Text('Add player'),
-                                    ),
+                                  Text(
+                                    'Build your squad',
+                                    style:
+                                        Theme.of(context).textTheme.titleMedium,
                                   ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: OutlinedButton.icon(
-                                      onPressed: () => showInviteTeammatesSheet(
-                                        context,
-                                        _profile,
-                                      ),
-                                      icon: const Icon(
-                                        Icons.group_add_outlined,
-                                        size: 17,
-                                      ),
-                                      label: const Text('Invite'),
-                                    ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    _canEdit
+                                        ? 'Add players manually or invite teammates with a 6-digit code so they can join and link their stats.'
+                                        : 'No players recorded for this team yet.',
+                                    style:
+                                        Theme.of(context).textTheme.bodyMedium,
                                   ),
+                                  if (_canEdit) ...[
+                                    const SizedBox(height: 14),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: FilledButton.icon(
+                                            onPressed: _addPlayer,
+                                            icon: const Icon(
+                                              Icons.person_add_alt_1_rounded,
+                                              size: 17,
+                                            ),
+                                            label: const Text('Add player'),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: OutlinedButton.icon(
+                                            onPressed: () =>
+                                                showInviteTeammatesSheet(
+                                              context,
+                                              _profile,
+                                            ),
+                                            icon: const Icon(
+                                              Icons.group_add_outlined,
+                                              size: 17,
+                                            ),
+                                            label: const Text('Invite'),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
                                 ],
                               ),
-                            ],
-                          ],
-                        )
-                      : Column(
-                          children: [
-                            for (var i = 0; i < sortedPlayers.length; i++) ...[
-                              if (i > 0)
-                                Divider(
-                                  height: 1,
-                                  indent: 64,
-                                  color: c.hairlineSubtle,
-                                ),
-                              Builder(
-                                builder: (context) {
-                                  final p = sortedPlayers[i];
-                                  final player = _profile.playerByName(p);
-                                  final meta =
-                                      player?.meta ?? _profile.metaFor(p);
-                                  final pStats = (player != null
-                                          ? statsByPlayerId[player.id]
-                                          : null) ??
-                                      statsByLower[p.toLowerCase()];
-                                  final isClaimed =
-                                      _claimedPlayers.contains(p.toLowerCase());
-                                  final subParts = <String>[
-                                    if (meta.role.isNotEmpty) meta.role,
-                                    if (pStats != null)
-                                      '${pStats.runs}r · ${pStats.wickets}w',
-                                    if (isClaimed) 'Linked',
-                                    if (meta.role.isEmpty &&
-                                        pStats == null &&
-                                        !isClaimed)
-                                      _canEdit
-                                          ? 'Tap to assign role'
-                                          : 'Squad player',
-                                  ];
-                                  return InkWell(
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (sortedPlayers.isNotEmpty)
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      sliver: SliverList.builder(
+                        itemCount: sortedPlayers.length,
+                        itemBuilder: (context, i) {
+                          final p = sortedPlayers[i];
+                          final isFirst = i == 0;
+                          final isLast = i == sortedPlayers.length - 1;
+                          final player = _profile.playerByName(p);
+                          final meta = player?.meta ?? _profile.metaFor(p);
+                          final pStats = (player != null
+                                  ? statsByPlayerId[player.id]
+                                  : null) ??
+                              statsByLower[p.toLowerCase()];
+                          final isClaimed =
+                              _claimedPlayers.contains(p.toLowerCase());
+                          final subParts = <String>[
+                            if (meta.role.isNotEmpty) meta.role,
+                            if (pStats != null)
+                              '${pStats.runs}r · ${pStats.wickets}w',
+                            if (isClaimed) 'Linked',
+                            if (meta.role.isEmpty &&
+                                pStats == null &&
+                                !isClaimed)
+                              _canEdit ? 'Tap to assign role' : 'Squad player',
+                          ];
+                          final borderRadius = BorderRadius.vertical(
+                            top: isFirst
+                                ? const Radius.circular(CreaseRadius.card)
+                                : Radius.zero,
+                            bottom: isLast
+                                ? const Radius.circular(CreaseRadius.card)
+                                : Radius.zero,
+                          );
+                          return DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: c.surfaceGlass,
+                              borderRadius: borderRadius,
+                              border: Border(
+                                left: BorderSide(color: c.hairline),
+                                right: BorderSide(color: c.hairline),
+                                top: isFirst
+                                    ? BorderSide(color: c.hairline)
+                                    : BorderSide.none,
+                                bottom: isLast
+                                    ? BorderSide(color: c.hairline)
+                                    : BorderSide.none,
+                              ),
+                            ),
+                            child: Material(
+                              type: MaterialType.transparency,
+                              child: Column(
+                                children: [
+                                  if (!isFirst)
+                                    Divider(
+                                      height: 1,
+                                      indent: 64,
+                                      color: c.hairlineSubtle,
+                                    ),
+                                  InkWell(
+                                    borderRadius: borderRadius,
                                     onTap: () {
                                       if (!_canEdit) {
                                         _openPlayerProfile(p);
@@ -1305,9 +1342,11 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
                                       }
                                     },
                                     child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 11,
+                                      padding: EdgeInsets.fromLTRB(
+                                        14,
+                                        isFirst ? 15 : 11,
+                                        14,
+                                        isLast ? 15 : 11,
                                       ),
                                       child: Row(
                                         children: [
@@ -1409,15 +1448,17 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
                                         ],
                                       ),
                                     ),
-                                  );
-                                },
+                                  ),
+                                ],
                               ),
-                            ],
-                          ],
-                        ),
-                ),
-              ],
-            ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  SliverToBoxAdapter(child: SizedBox(height: 32 + bottomInset)),
+                ],
+              ),
             ),
 
             // TAB 3: MATCHES
@@ -1439,223 +1480,278 @@ class _TeamDetailScreenState extends State<TeamDetailScreen>
             ),
 
             // TAB 4: STATS (TEAM LEADERBOARDS)
-            ListView(
-              padding: EdgeInsets.fromLTRB(20, 14, 20, 32 + bottomInset),
-              children: [
-                CreaseSegmentedControl<_TeamStatsBoard>(
-                  selected: _statsBoard,
-                  onChanged: (v) => setState(() => _statsBoard = v),
-                  items: const [
-                    (value: _TeamStatsBoard.mvp, label: 'MVP', icon: null),
-                    (
-                      value: _TeamStatsBoard.batting,
-                      label: 'Batting',
-                      icon: null,
-                    ),
-                    (
-                      value: _TeamStatsBoard.bowling,
-                      label: 'Bowling',
-                      icon: null,
-                    ),
-                    (
-                      value: _TeamStatsBoard.boundaries,
-                      label: '4s & 6s',
-                      icon: null,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        switch (_statsBoard) {
-                          _TeamStatsBoard.mvp =>
-                            'All-round impact across batting, bowling & fielding',
-                          _TeamStatsBoard.batting =>
-                            'Top run-scorers for ${_profile.name}',
-                          _TeamStatsBoard.bowling =>
-                            'Top wicket-takers for ${_profile.name}',
-                          _TeamStatsBoard.boundaries =>
-                            'Most sixes & fours for ${_profile.name}',
-                        },
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodySmall
-                            ?.copyWith(color: c.inkSecondary),
-                      ),
-                    ),
-                    if (_statsBoard == _TeamStatsBoard.mvp)
-                      TextButton.icon(
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          minimumSize: const Size(0, 30),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        onPressed: () => _showMvpFormulaSheet(context),
-                        icon: const Icon(Icons.info_outline_rounded, size: 15),
-                        label: const Text('Formula'),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                if (rankedBoard.isEmpty)
-                  GlassSurface(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      'No stats recorded for ${_profile.name} yet.',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                  )
-                else ...[
-                  // #1 Leader Hero Card
-                  CreasePressable(
-                    onTap: () => _openPlayerProfile(rankedBoard.first.name),
-                    child: GlassSurface(
-                      borderColor: c.pitchGreen.withValues(alpha: 0.45),
-                      padding: const EdgeInsets.all(14),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 34,
-                            height: 34,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: c.pitchGreen,
-                              borderRadius: BorderRadius.circular(10),
+            CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                  sliver: SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        CreaseSegmentedControl<_TeamStatsBoard>(
+                          selected: _statsBoard,
+                          onChanged: (v) => setState(() => _statsBoard = v),
+                          items: const [
+                            (value: _TeamStatsBoard.mvp, label: 'MVP', icon: null),
+                            (
+                              value: _TeamStatsBoard.batting,
+                              label: 'Batting',
+                              icon: null,
                             ),
+                            (
+                              value: _TeamStatsBoard.bowling,
+                              label: 'Bowling',
+                              icon: null,
+                            ),
+                            (
+                              value: _TeamStatsBoard.boundaries,
+                              label: '4s & 6s',
+                              icon: null,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                switch (_statsBoard) {
+                                  _TeamStatsBoard.mvp =>
+                                    'All-round impact across batting, bowling & fielding',
+                                  _TeamStatsBoard.batting =>
+                                    'Top run-scorers for ${_profile.name}',
+                                  _TeamStatsBoard.bowling =>
+                                    'Top wicket-takers for ${_profile.name}',
+                                  _TeamStatsBoard.boundaries =>
+                                    'Most sixes & fours for ${_profile.name}',
+                                },
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(color: c.inkSecondary),
+                              ),
+                            ),
+                            if (_statsBoard == _TeamStatsBoard.mvp)
+                              TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 6),
+                                  minimumSize: const Size(48, 48),
+                                ),
+                                onPressed: () => _showMvpFormulaSheet(context),
+                                icon: const Icon(
+                                  Icons.info_outline_rounded,
+                                  size: 15,
+                                ),
+                                label: const Text('Formula'),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        if (rankedBoard.isEmpty)
+                          GlassSurface(
+                            padding: const EdgeInsets.all(24),
                             child: Text(
-                              '1',
-                              style: creaseNumeralStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                                color: c.onPitchGreen,
+                              'No stats recorded for ${_profile.name} yet.',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                          )
+                        else ...[
+                          // #1 Leader Hero Card
+                          CreasePressable(
+                            onTap: () =>
+                                _openPlayerProfile(rankedBoard.first.name),
+                            child: GlassSurface(
+                              borderColor:
+                                  c.pitchGreen.withValues(alpha: 0.45),
+                              padding: const EdgeInsets.all(14),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 34,
+                                    height: 34,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      color: c.pitchGreen,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      '1',
+                                      style: creaseNumeralStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w800,
+                                        color: c.onPitchGreen,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          rankedBoard.first.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          secondaryMetric(rankedBoard.first),
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall
+                                              ?.copyWith(color: c.inkSecondary),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    primaryMetric(rankedBoard.first),
+                                    style: creaseNumeralStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w800,
+                                      color: c.pitchGreen,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
+                          if (rankedBoard.length > 1)
+                            const SizedBox(height: 10),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                if (rankedBoard.length > 1)
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    sliver: SliverList.builder(
+                      itemCount: rankedBoard.length - 1,
+                      itemBuilder: (context, idx) {
+                        final i = idx + 1;
+                        final isFirst = idx == 0;
+                        final isLast = i == rankedBoard.length - 1;
+                        final borderRadius = BorderRadius.vertical(
+                          top: isFirst
+                              ? const Radius.circular(CreaseRadius.card)
+                              : Radius.zero,
+                          bottom: isLast
+                              ? const Radius.circular(CreaseRadius.card)
+                              : Radius.zero,
+                        );
+                        return DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: c.surfaceGlass,
+                            borderRadius: borderRadius,
+                            border: Border(
+                              left: BorderSide(color: c.hairline),
+                              right: BorderSide(color: c.hairline),
+                              top: isFirst
+                                  ? BorderSide(color: c.hairline)
+                                  : BorderSide.none,
+                              bottom: isLast
+                                  ? BorderSide(color: c.hairline)
+                                  : BorderSide.none,
+                            ),
+                          ),
+                          child: Material(
+                            type: MaterialType.transparency,
                             child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  rankedBoard.first.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleMedium
-                                      ?.copyWith(fontWeight: FontWeight.w700),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  secondaryMetric(rankedBoard.first),
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodySmall
-                                      ?.copyWith(color: c.inkSecondary),
+                                if (!isFirst)
+                                  Divider(
+                                    height: 1,
+                                    indent: 48,
+                                    color: c.hairlineSubtle,
+                                  ),
+                                InkWell(
+                                  borderRadius: borderRadius,
+                                  onTap: () =>
+                                      _openPlayerProfile(rankedBoard[i].name),
+                                  child: Padding(
+                                    padding: EdgeInsets.fromLTRB(
+                                      14,
+                                      isFirst ? 15 : 11,
+                                      14,
+                                      isLast ? 15 : 11,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        SizedBox(
+                                          width: 24,
+                                          child: Text(
+                                            '${i + 1}',
+                                            textAlign: TextAlign.center,
+                                            style: creaseNumeralStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: c.inkSecondary,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                rankedBoard[i].name,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodyLarge
+                                                    ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                              ),
+                                              const SizedBox(height: 1),
+                                              Text(
+                                                secondaryMetric(rankedBoard[i]),
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall
+                                                    ?.copyWith(
+                                                      color: c.inkSecondary,
+                                                    ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          primaryMetric(rankedBoard[i]),
+                                          style: creaseNumeralStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                            color: c.inkPrimary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(width: 10),
-                          Text(
-                            primaryMetric(rankedBoard.first),
-                            style: creaseNumeralStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w800,
-                              color: c.pitchGreen,
-                            ),
-                          ),
-                        ],
-                      ),
+                        );
+                      },
                     ),
                   ),
-                  if (rankedBoard.length > 1) ...[
-                    const SizedBox(height: 10),
-                    GlassSurface(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Column(
-                        children: [
-                          for (var i = 1; i < rankedBoard.length; i++) ...[
-                            if (i > 1)
-                              Divider(
-                                height: 1,
-                                indent: 48,
-                                color: c.hairlineSubtle,
-                              ),
-                            InkWell(
-                              onTap: () =>
-                                  _openPlayerProfile(rankedBoard[i].name),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 11,
-                                ),
-                                child: Row(
-                                  children: [
-                                    SizedBox(
-                                      width: 24,
-                                      child: Text(
-                                        '${i + 1}',
-                                        textAlign: TextAlign.center,
-                                        style: creaseNumeralStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: c.inkSecondary,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            rankedBoard[i].name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodyLarge
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                          ),
-                                          const SizedBox(height: 1),
-                                          Text(
-                                            secondaryMetric(rankedBoard[i]),
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall
-                                                ?.copyWith(
-                                                  color: c.inkSecondary,
-                                                ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      primaryMetric(rankedBoard[i]),
-                                      style: creaseNumeralStyle(
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                        color: c.inkPrimary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
+                SliverToBoxAdapter(child: SizedBox(height: 32 + bottomInset)),
               ],
             ),
           ],

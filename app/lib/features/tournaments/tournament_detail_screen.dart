@@ -135,17 +135,13 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
       if (!mounted) return;
       if (updated != null) {
         setState(() => _tournament = updated);
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            SnackBar(
-              content: Text(
-                goPublic
-                    ? 'Tournament & its live matches are now public on the Live tab.'
-                    : 'Tournament switched to Unlisted (link only).',
-              ),
-            ),
-          );
+        showCreaseToast(
+          context,
+          goPublic
+              ? 'Tournament & its live matches are now public on the Live tab.'
+              : 'Tournament switched to Unlisted (link only).',
+          icon: goPublic ? Icons.public_rounded : Icons.link_rounded,
+        );
       }
     } finally {
       if (mounted) setState(() => _togglingVisibility = false);
@@ -419,10 +415,9 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
     DateTime? endDate = t.endDate;
     String? errorText;
 
-    final saved = await showModalBottomSheet<bool>(
+    final saved = await showCreaseSheet<bool>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      wrapInGlass: false,
       builder: (ctx) {
         final c = ctx.crease;
         return StatefulBuilder(
@@ -539,7 +534,7 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
 
             return Padding(
               padding: EdgeInsets.only(
-                bottom: MediaQuery.of(ctx).viewInsets.bottom,
+                bottom: MediaQuery.viewInsetsOf(ctx).bottom,
               ),
               child: Container(
                 decoration: BoxDecoration(
@@ -834,22 +829,19 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
     await LocalEventStore.instance.archivePlayer(target.id);
     if (!mounted) return;
     setState(() {});
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text('Removed $playerName from $teamName'),
-          action: SnackBarAction(
-            label: 'Undo',
-            onPressed: () async {
-              await LocalEventStore.instance.savePlayer(
-                target.copyWith(archived: false),
-              );
-              if (mounted) setState(() {});
-            },
-          ),
-        ),
-      );
+    showCreaseToast(
+      context,
+      'Removed $playerName from $teamName',
+      icon: Icons.person_remove_outlined,
+      duration: const Duration(seconds: 4),
+      actionLabel: 'Undo',
+      onAction: () async {
+        await LocalEventStore.instance.savePlayer(
+          target.copyWith(archived: false),
+        );
+        if (mounted) setState(() {});
+      },
+    );
   }
 
   Future<void> _confirmDiscardUnstartedMatch(

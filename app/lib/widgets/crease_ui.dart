@@ -1,9 +1,13 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:pinput/pinput.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../config/security_guards.dart';
 import '../data/local_event_store.dart';
 import '../theme/crease_theme.dart';
+import 'glass_surface.dart';
 
 /// Minimalist geometric Crease brand emblem: popping crease line + seam mark.
 class CreaseMark extends StatelessWidget {
@@ -329,13 +333,15 @@ class CreaseTeamBadge extends StatelessWidget {
       child: hasPhoto
           ? ClipRRect(
               borderRadius: BorderRadius.circular((size * 0.28) - 1),
-              child: Image.network(
-                url,
+              child: CachedNetworkImage(
+                imageUrl: url,
                 width: size,
                 height: size,
-                cacheWidth: decodePx,
+                memCacheWidth: decodePx,
                 fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => buildFallback(),
+                fadeInDuration: Duration.zero,
+                placeholder: (_, _) => buildFallback(),
+                errorWidget: (_, _, _) => buildFallback(),
               ),
             )
           : buildFallback(),
@@ -412,13 +418,15 @@ class CreasePlayerAvatar extends StatelessWidget {
       ),
       child: hasPhoto
           ? ClipOval(
-              child: Image.network(
-                url,
+              child: CachedNetworkImage(
+                imageUrl: url,
                 width: size,
                 height: size,
-                cacheWidth: decodePx,
+                memCacheWidth: decodePx,
                 fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => buildFallback(),
+                fadeInDuration: Duration.zero,
+                placeholder: (_, _) => buildFallback(),
+                errorWidget: (_, _, _) => buildFallback(),
               ),
             )
           : buildFallback(),
@@ -646,7 +654,7 @@ class CreaseSegmentedPill<T> extends StatelessWidget {
     return MediaQuery(
       data: MediaQuery.of(context).copyWith(textScaler: clampedScaler),
       child: Container(
-        height: compact ? 42 : 44,
+        height: 48,
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
           color: isDark ? c.heroSurface : c.surfaceGlass,
@@ -754,7 +762,7 @@ class CreaseTabBarPill extends StatelessWidget implements PreferredSizeWidget {
   final TabController? controller;
 
   @override
-  Size get preferredSize => const Size.fromHeight(58);
+  Size get preferredSize => const Size.fromHeight(62);
 
   @override
   Widget build(BuildContext context) {
@@ -780,7 +788,7 @@ class CreaseTabBarPill extends StatelessWidget implements PreferredSizeWidget {
       child: MediaQuery(
         data: MediaQuery.of(context).copyWith(textScaler: clampedScaler),
         child: Container(
-          height: 44,
+          height: 48,
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
           color: isDark ? c.heroSurface : c.surfaceGlass,
@@ -901,11 +909,34 @@ void showCreaseToast(
 }) {
   final messenger = ScaffoldMessenger.maybeOf(context);
   if (messenger == null) return;
+  showCreaseToastWithMessenger(
+    messenger,
+    message,
+    icon: icon,
+    isError: isError,
+    actionLabel: actionLabel,
+    onAction: onAction,
+    duration: duration,
+  );
+}
+
+/// Variant of [showCreaseToast] for top-level callers that hold a
+/// [ScaffoldMessengerState] directly (e.g. via a global key).
+void showCreaseToastWithMessenger(
+  ScaffoldMessengerState messenger,
+  String message, {
+  IconData icon = Icons.check_circle_rounded,
+  bool isError = false,
+  String? actionLabel,
+  VoidCallback? onAction,
+  Duration duration = const Duration(seconds: 3),
+}) {
   messenger
-    ..hideCurrentSnackBar()
+    ..clearSnackBars()
     ..showSnackBar(
       SnackBar(
         duration: duration,
+        behavior: SnackBarBehavior.floating,
         content: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -931,6 +962,55 @@ void showCreaseToast(
             : null,
       ),
     );
+}
+
+/// Standardized Crease modal bottom sheet with edge-to-edge SafeArea,
+/// outer IME keyboard inset handling, and [GlassSurface] chrome.
+Future<T?> showCreaseSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool isScrollControlled = true,
+  bool isDismissible = true,
+  bool enableDrag = true,
+  bool wrapInGlass = true,
+  double? maxHeightFraction,
+  EdgeInsetsGeometry padding = const EdgeInsets.fromLTRB(20, 14, 20, 24),
+  Color? fillColor,
+  Color? borderColor,
+}) {
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: isScrollControlled,
+    isDismissible: isDismissible,
+    enableDrag: enableDrag,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) {
+      final child = builder(ctx);
+      if (!wrapInGlass) return child;
+      final c = ctx.crease;
+      Widget surface = GlassSurface(
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(CreaseRadius.sheet),
+        ),
+        fillColor: fillColor ?? c.surfaceSheet,
+        borderColor: borderColor,
+        padding: padding,
+        child: SafeArea(top: false, child: child),
+      );
+      if (maxHeightFraction != null) {
+        surface = ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(ctx).height * maxHeightFraction,
+          ),
+          child: surface,
+        );
+      }
+      return Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+        child: surface,
+      );
+    },
+  );
 }
 
 /// Standard modal sheet header with drag pill + title + close button + optional subtitle.
@@ -1161,67 +1241,55 @@ Future<T?> showCreaseActionSheet<T>(
   String? title,
   required List<CreaseMenuItem<T>> items,
 }) {
-  return showModalBottomSheet<T>(
+  return showCreaseSheet<T>(
     context: context,
-    backgroundColor: Colors.transparent,
+    isScrollControlled: false,
+    padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
     builder: (ctx) {
       final c = ctx.crease;
-      return Container(
-        decoration: BoxDecoration(
-          color: c.surfaceSheet,
-          borderRadius: const BorderRadius.vertical(
-            top: Radius.circular(CreaseRadius.sheet),
-          ),
-          border: Border(top: BorderSide(color: c.hairline)),
-        ),
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-        child: SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: c.hairline,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: c.hairline,
+                borderRadius: BorderRadius.circular(2),
               ),
-              if (title != null && title.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                Text(
-                  title,
-                  style: Theme.of(ctx).textTheme.titleMedium,
-                ),
-              ],
-              const SizedBox(height: 12),
-              Container(
-                decoration: BoxDecoration(
-                  color: c.surfaceKey,
-                  borderRadius: BorderRadius.circular(CreaseRadius.card),
-                  border: Border.all(color: c.hairlineSubtle),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (var i = 0; i < items.length; i++) ...[
-                        if (i > 0) Divider(height: 1, color: c.hairlineSubtle),
-                        _CreaseActionRow<T>(item: items[i]),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
+          if (title != null && title.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text(
+              title,
+              style: Theme.of(ctx).textTheme.titleMedium,
+            ),
+          ],
+          const SizedBox(height: 12),
+          Container(
+            decoration: BoxDecoration(
+              color: c.surfaceKey,
+              borderRadius: BorderRadius.circular(CreaseRadius.card),
+              border: Border.all(color: c.hairlineSubtle),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < items.length; i++) ...[
+                    if (i > 0) Divider(height: 1, color: c.hairlineSubtle),
+                    _CreaseActionRow<T>(item: items[i]),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
       );
     },
   );
@@ -1344,84 +1412,63 @@ Future<T?> showCreaseOptionPicker<T>(
   required List<({T value, String label, String? subtitle})> options,
   required T selectedValue,
 }) {
-  return showModalBottomSheet<T>(
+  return showCreaseSheet<T>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
+    maxHeightFraction: 0.65,
+    padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
     builder: (ctx) {
       final c = ctx.crease;
-      final maxHeight = MediaQuery.sizeOf(ctx).height * 0.65;
-      return ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        child: Container(
-          decoration: BoxDecoration(
-            color: c.surfaceSheet,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(CreaseRadius.sheet),
-            ),
-            border: Border(top: BorderSide(color: c.hairline)),
-          ),
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                CreaseSheetHeader(title: title, subtitle: subtitle),
-                const SizedBox(height: 12),
-                Flexible(
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: c.surfaceKey,
-                      borderRadius: BorderRadius.circular(CreaseRadius.card),
-                      border: Border.all(color: c.hairlineSubtle),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      itemCount: options.length,
-                      separatorBuilder: (_, _) =>
-                          Divider(height: 1, color: c.hairlineSubtle),
-                      itemBuilder: (_, index) {
-                        final opt = options[index];
-                        final isSelected = opt.value == selectedValue;
-                        return ListTile(
-                          dense: true,
-                          title: Text(
-                            opt.label,
-                            style: Theme.of(ctx).textTheme.bodyLarge?.copyWith(
-                                  fontWeight: isSelected
-                                      ? FontWeight.w600
-                                      : FontWeight.w500,
-                                  color: isSelected
-                                      ? c.pitchGreen
-                                      : c.inkPrimary,
-                                ),
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CreaseSheetHeader(title: title, subtitle: subtitle),
+          const SizedBox(height: 12),
+          Flexible(
+            child: Container(
+              decoration: BoxDecoration(
+                color: c.surfaceKey,
+                borderRadius: BorderRadius.circular(CreaseRadius.card),
+                border: Border.all(color: c.hairlineSubtle),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: options.length,
+                separatorBuilder: (_, _) =>
+                    Divider(height: 1, color: c.hairlineSubtle),
+                itemBuilder: (_, index) {
+                  final opt = options[index];
+                  final isSelected = opt.value == selectedValue;
+                  return ListTile(
+                    dense: true,
+                    title: Text(
+                      opt.label,
+                      style: Theme.of(ctx).textTheme.bodyLarge?.copyWith(
+                            fontWeight: isSelected
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: isSelected ? c.pitchGreen : c.inkPrimary,
                           ),
-                          subtitle: opt.subtitle != null
-                              ? Text(opt.subtitle!)
-                              : null,
-                          trailing: isSelected
-                              ? Icon(
-                                  Icons.check_circle_rounded,
-                                  size: 20,
-                                  color: c.pitchGreen,
-                                )
-                              : null,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            Navigator.of(ctx).pop(opt.value);
-                          },
-                        );
-                      },
                     ),
-                  ),
-                ),
-              ],
+                    subtitle: opt.subtitle != null ? Text(opt.subtitle!) : null,
+                    trailing: isSelected
+                        ? Icon(
+                            Icons.check_circle_rounded,
+                            size: 20,
+                            color: c.pitchGreen,
+                          )
+                        : null,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      Navigator.of(ctx).pop(opt.value);
+                    },
+                  );
+                },
+              ),
             ),
           ),
-        ),
+        ],
       );
     },
   );
@@ -1432,72 +1479,58 @@ Future<T?> showCreaseOptionPicker<T>(
 Future<void> showCreaseMvpFormulaSheet(BuildContext context) {
   final c = context.crease;
   HapticFeedback.selectionClick();
-  return showModalBottomSheet<void>(
+  return showCreaseSheet<void>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (ctx) => Container(
-      decoration: BoxDecoration(
-        color: c.surfaceSheet,
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(CreaseRadius.sheet),
-        ),
-        border: Border(top: BorderSide(color: c.hairline)),
-      ),
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-      child: SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const CreaseSheetHeader(
-                title: 'How MVP points work',
-                subtitle: 'Derived directly from ball-by-ball match events.',
-              ),
-              const SizedBox(height: 12),
-              for (final item in [
-                ('1 run scored', '+1 pt', c.pitchGreen),
-                ('Four (4)', '+1 bonus', c.pitchGreen),
-                ('Six (6)', '+2 bonus', c.pitchGreen),
-                ('Half-century (50+)', '+10 bonus', c.milestoneGold),
-                ('Century (100+)', '+25 bonus', c.milestoneGold),
-                ('Wicket taken', '+20 pts', c.wicketRed),
-                ('Maiden over', '+10 pts', c.pitchGreen),
-                ('Catch / Stumping / Run-out', '+8 pts', c.inkPrimary),
-              ])
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 5),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          item.$1,
-                          style: Theme.of(ctx).textTheme.bodyMedium,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        item.$2,
-                        style: creaseNumeralStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                          color: item.$3,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              const SizedBox(height: 14),
-              FilledButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Got it'),
-              ),
-            ],
+    padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+    builder: (ctx) => SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const CreaseSheetHeader(
+            title: 'How MVP points work',
+            subtitle: 'Derived directly from ball-by-ball match events.',
           ),
-        ),
+          const SizedBox(height: 12),
+          for (final item in [
+            ('1 run scored', '+1 pt', c.pitchGreen),
+            ('Four (4)', '+1 bonus', c.pitchGreen),
+            ('Six (6)', '+2 bonus', c.pitchGreen),
+            ('Half-century (50+)', '+10 bonus', c.milestoneGold),
+            ('Century (100+)', '+25 bonus', c.milestoneGold),
+            ('Wicket taken', '+20 pts', c.wicketRed),
+            ('Maiden over', '+10 pts', c.pitchGreen),
+            ('Catch / Stumping / Run-out', '+8 pts', c.inkPrimary),
+          ])
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      item.$1,
+                      style: Theme.of(ctx).textTheme.bodyMedium,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    item.$2,
+                    style: creaseNumeralStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: item.$3,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 14),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Got it'),
+          ),
+        ],
       ),
     ),
   );
@@ -1576,6 +1609,200 @@ class CreaseStaggerItem extends StatelessWidget {
         );
       },
       child: child,
+    );
+  }
+}
+
+/// 6-digit Crease OTP / handover / team-invite code input powered by [Pinput],
+/// featuring tabular numerals, 3+3 visual rhythm, haptic ticks, paste cleanup,
+/// and auto-submit on the 6th digit.
+class CreasePinCodeInput extends StatelessWidget {
+  const CreasePinCodeInput({
+    super.key,
+    required this.controller,
+    this.autofocus = true,
+    this.enabled = true,
+    this.errorText,
+    this.onChanged,
+    this.onCompleted,
+  });
+
+  final TextEditingController controller;
+  final bool autofocus;
+  final bool enabled;
+  final String? errorText;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onCompleted;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.crease;
+    final hasError = errorText != null && errorText!.isNotEmpty;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (ctx, constraints) {
+            // Compute responsive cell width so 6 cells + 3+3 gap fit even on 320dp screens
+            const gapNormal = 6.0;
+            const gapCenter = 14.0;
+            const totalGaps = gapNormal * 4 + gapCenter;
+            final cellW =
+                ((constraints.maxWidth - totalGaps) / 6).clamp(38.0, 52.0);
+            final baseTheme = PinTheme(
+              width: cellW,
+              height: 54,
+              textStyle: creaseNumeralStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
+                color: c.inkPrimary,
+              ),
+              decoration: BoxDecoration(
+                color: c.surfaceKey,
+                borderRadius: BorderRadius.circular(CreaseRadius.control),
+                border: Border.all(
+                  color: hasError ? c.wicketRed : c.hairline,
+                  width: hasError ? 1.4 : 1,
+                ),
+              ),
+            );
+            final focusedTheme = baseTheme.copyWith(
+              decoration: BoxDecoration(
+                color: c.pitchGreenSoft.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(CreaseRadius.control),
+                border: Border.all(color: c.pitchGreen, width: 1.8),
+              ),
+            );
+            final submittedTheme = baseTheme.copyWith(
+              decoration: BoxDecoration(
+                color: c.surfaceGlass,
+                borderRadius: BorderRadius.circular(CreaseRadius.control),
+                border: Border.all(
+                  color: hasError
+                      ? c.wicketRed
+                      : c.pitchGreen.withValues(alpha: 0.5),
+                  width: 1.3,
+                ),
+              ),
+            );
+
+            return Directionality(
+              textDirection: TextDirection.ltr,
+              child: Center(
+                child: Pinput(
+                  length: 6,
+                  controller: controller,
+                  autofocus: autofocus,
+                  enabled: enabled,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  hapticFeedbackType: HapticFeedbackType.selectionClick,
+                  defaultPinTheme: baseTheme,
+                  focusedPinTheme: focusedTheme,
+                  submittedPinTheme: submittedTheme,
+                  errorPinTheme: baseTheme.copyWith(
+                    decoration: BoxDecoration(
+                      color: c.wicketRedSoft,
+                      borderRadius:
+                          BorderRadius.circular(CreaseRadius.control),
+                      border: Border.all(color: c.wicketRed, width: 1.5),
+                    ),
+                  ),
+                  forceErrorState: hasError,
+                  separatorBuilder: (index) =>
+                      SizedBox(width: index == 2 ? gapCenter : gapNormal),
+                  onChanged: onChanged,
+                  onCompleted: onCompleted,
+                  onClipboardFound: (value) {
+                    if (!enabled || controller.text.trim().isNotEmpty) return;
+                    final digits = value.replaceAll(RegExp(r'[^0-9]'), '');
+                    if (digits.length >= 6) {
+                      controller.text = digits.substring(0, 6);
+                    }
+                  },
+                ),
+              ),
+            );
+          },
+        ),
+        if (hasError) ...[
+          const SizedBox(height: 10),
+          Text(
+            errorText!,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: c.wicketRed,
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// High-contrast scannable QR code card (always dark modules on crisp white so
+/// phone cameras lock instantly in sunlight or night matches).
+class CreaseQrCodeCard extends StatelessWidget {
+  const CreaseQrCodeCard({
+    super.key,
+    required this.data,
+    this.size = 140,
+    this.caption,
+  });
+
+  final String data;
+  final double size;
+  final String? caption;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.crease;
+    return Semantics(
+      label: caption ?? 'Scannable QR code',
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(CreaseRadius.card - 2),
+              border: Border.all(
+                color: c.pitchGreen.withValues(alpha: 0.22),
+                width: 1,
+              ),
+            ),
+            child: QrImageView(
+              data: data,
+              version: QrVersions.auto,
+              size: size,
+              padding: EdgeInsets.zero,
+              eyeStyle: const QrEyeStyle(
+                eyeShape: QrEyeShape.square,
+                color: Color(0xFF101315),
+              ),
+              dataModuleStyle: const QrDataModuleStyle(
+                dataModuleShape: QrDataModuleShape.square,
+                color: Color(0xFF101315),
+              ),
+            ),
+          ),
+          if (caption != null && caption!.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              caption!,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: c.pitchGreen,
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

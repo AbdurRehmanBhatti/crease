@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:image_picker/image_picker.dart';
@@ -205,10 +206,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       });
     }
 
-    await showModalBottomSheet<void>(
+    await showCreaseSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      wrapInGlass: false,
       builder: (ctx) {
         final c = ctx.crease;
         return StatefulBuilder(
@@ -217,7 +217,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               canPop: !isSaving,
               child: Padding(
                 padding: EdgeInsets.only(
-                  bottom: MediaQuery.of(ctx).viewInsets.bottom,
+                  bottom: MediaQuery.viewInsetsOf(ctx).bottom,
                 ),
                 child: GlassSurface(
                   borderRadius:
@@ -410,7 +410,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       initialSignIn: initialSignIn,
     );
     if (done != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
+      showCreaseToast(context, done);
       await _load();
     }
   }
@@ -445,10 +445,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _uploadingAvatar = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not upload photo. Check your internet connection.'),
-        ),
+      showCreaseToast(
+        context,
+        'Could not upload photo. Check your internet connection.',
+        isError: true,
       );
     }
   }
@@ -456,9 +456,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _openAvatarSheet() async {
     final hasPhoto =
         _profile.avatarUrl != null && _profile.avatarUrl!.isNotEmpty;
-    await showModalBottomSheet<void>(
+    await showCreaseSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
+      isScrollControlled: false,
+      wrapInGlass: false,
       builder: (ctx) {
         final c = ctx.crease;
         return GlassSurface(
@@ -568,21 +569,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (!mounted) return;
       await _load();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Signed out. Sign back in anytime to restore your data.'),
-        ),
+      showCreaseToast(
+        context,
+        'Signed out. Sign back in anytime to restore your data.',
+        icon: Icons.logout_rounded,
       );
     } catch (_) {
       if (!mounted) return;
       await _load();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Couldn\'t sign out while offline. Connect to back up your matches first.',
-          ),
-        ),
+      showCreaseToast(
+        context,
+        'Couldn\'t sign out while offline. Connect to back up your matches first.',
+        isError: true,
       );
     }
   }
@@ -592,10 +591,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     var isDeleting = false;
     String? errorText;
 
-    final deleted = await showModalBottomSheet<bool>(
+    final deleted = await showCreaseSheet<bool>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
+      wrapInGlass: false,
       builder: (ctx) {
         final c = ctx.crease;
         return StatefulBuilder(
@@ -605,7 +603,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               canPop: !isDeleting,
               child: Padding(
                 padding: EdgeInsets.only(
-                  bottom: MediaQuery.of(ctx).viewInsets.bottom,
+                  bottom: MediaQuery.viewInsetsOf(ctx).bottom,
                 ),
                 child: GlassSurface(
                   borderRadius:
@@ -761,8 +759,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (deleted != true || !mounted) return;
     await _load();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Account deleted.')),
+    showCreaseToast(
+      context,
+      'Account deleted.',
+      icon: Icons.delete_outline_rounded,
     );
   }
 
@@ -835,11 +835,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       : (_profile.avatarUrl != null &&
                                               _profile.avatarUrl!.isNotEmpty)
                                           ? ClipOval(
-                                              child: Image.network(
-                                                _profile.avatarUrl!,
+                                              child: CachedNetworkImage(
+                                                imageUrl: _profile.avatarUrl!,
                                                 width: double.infinity,
                                                 height: double.infinity,
-                                                cacheWidth: (58 *
+                                                memCacheWidth: (58 *
                                                         MediaQuery
                                                             .devicePixelRatioOf(
                                                           context,
@@ -847,7 +847,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                                     .round()
                                                     .clamp(64, 256),
                                                 fit: BoxFit.cover,
-                                                errorBuilder: (_, _, _) =>
+                                                fadeInDuration: Duration.zero,
+                                                placeholder: (_, _) =>
+                                                    _profile
+                                                            .initials.isNotEmpty
+                                                        ? Center(
+                                                            child: Text(
+                                                              _profile.initials,
+                                                              style: creaseNumeralStyle(
+                                                                fontSize: 22,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700,
+                                                                color:
+                                                                    c.pitchGreen,
+                                                              ),
+                                                            ),
+                                                          )
+                                                        : Icon(
+                                                            Icons
+                                                                .person_outline_rounded,
+                                                            color: c.pitchGreen,
+                                                            size: 26,
+                                                          ),
+                                                errorWidget: (_, _, _) =>
                                                     _profile
                                                             .initials.isNotEmpty
                                                         ? Center(
@@ -886,8 +909,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                                   size: 26,
                                                 ),
                                 ),
-                                Positioned(
-                                  right: -3,
+                                PositionedDirectional(
+                                  end: -3,
                                   bottom: -3,
                                   child: Container(
                                     width: 22,
@@ -900,10 +923,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         width: 2,
                                       ),
                                     ),
-                                    child: const Icon(
+                                    child: Icon(
                                       Icons.camera_alt_rounded,
                                       size: 11,
-                                      color: Colors.white,
+                                      color: c.onPitchGreen,
                                     ),
                                   ),
                                 ),

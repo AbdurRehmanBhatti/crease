@@ -86,33 +86,43 @@ class _ScoringSyncPillState extends State<ScoringSyncPill> {
                     : (widget.isSyncing
                         ? 'Syncing match to cloud'
                         : 'Saved offline, ${widget.unsyncedCount} pending. Tap to retry sync.'),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 4,
-                  ),
-                  child: Material(
-                    color: _justSynced ? c.pitchGreenSoft : c.pillMutedBg,
-                    shape: StadiumBorder(
-                      side: BorderSide(
-                        color: _justSynced
-                            ? c.pitchGreen.withValues(alpha: 0.35)
-                            : c.hairlineSubtle,
-                      ),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: (_justSynced || widget.isSyncing)
+                      ? null
+                      : () {
+                          HapticFeedback.selectionClick();
+                          widget.onRetry();
+                        },
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: 48,
+                      minWidth: 48,
                     ),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: (_justSynced || widget.isSyncing)
-                          ? null
-                          : () {
-                              HapticFeedback.selectionClick();
-                              widget.onRetry();
-                            },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
-                          vertical: 5,
+                    child: Center(
+                      widthFactor: 1,
+                      child: Material(
+                        color: _justSynced ? c.pitchGreenSoft : c.pillMutedBg,
+                        shape: StadiumBorder(
+                          side: BorderSide(
+                            color: _justSynced
+                                ? c.pitchGreen.withValues(alpha: 0.35)
+                                : c.hairlineSubtle,
+                          ),
                         ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: (_justSynced || widget.isSyncing)
+                              ? null
+                              : () {
+                                  HapticFeedback.selectionClick();
+                                  widget.onRetry();
+                                },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 5,
+                            ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -200,12 +210,14 @@ class _ScoringSyncPillState extends State<ScoringSyncPill> {
                           ],
                         ),
                       ),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          );
+          ),
+        );
 
     if (disableAnim) return content;
 
@@ -745,7 +757,7 @@ class _BallCircle extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         scale: 0.9,
         child: SizedBox(
-          width: 44,
+          width: 48,
           height: 48,
           child: Center(
             child: Container(

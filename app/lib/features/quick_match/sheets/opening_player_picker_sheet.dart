@@ -24,10 +24,9 @@ Future<String?> showOpeningPlayerPickerSheet(
       )
       .toList();
 
-  final picked = await showModalBottomSheet<String>(
+  final picked = await showCreaseSheet<String>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
+    wrapInGlass: false,
     builder: (ctx) {
       final c = ctx.crease;
       final maxSheetHeight = MediaQuery.sizeOf(ctx).height * 0.65;
@@ -53,7 +52,7 @@ Future<String?> showOpeningPlayerPickerSheet(
 
           return Padding(
             padding: EdgeInsets.only(
-              bottom: MediaQuery.of(ctx).viewInsets.bottom,
+              bottom: MediaQuery.viewInsetsOf(ctx).bottom,
             ),
             child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: maxSheetHeight),

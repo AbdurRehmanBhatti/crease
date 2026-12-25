@@ -34,10 +34,9 @@ Future<({DateTime scheduledAt, String? venue})?> showEditMatchScheduleSheet(
   DateTime picked = initialDateTime?.toLocal() ?? defaultMatchScheduleDateTime();
   final venueCtrl = TextEditingController(text: initialVenue?.trim() ?? '');
 
-  final confirmed = await showModalBottomSheet<bool>(
+  final confirmed = await showCreaseSheet<bool>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
+    wrapInGlass: false,
     builder: (ctx) {
       final c = ctx.crease;
       return StatefulBuilder(
@@ -179,10 +178,9 @@ Future<
   MatchSide battingFirst = config.battingFirstSide;
   MatchSide? tossWinner = config.tossWinnerSide;
 
-  final confirmed = await showModalBottomSheet<bool>(
+  final confirmed = await showCreaseSheet<bool>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
+    wrapInGlass: false,
     builder: (ctx) {
       final c = ctx.crease;
       return StatefulBuilder(

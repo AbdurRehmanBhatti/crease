@@ -4,10 +4,9 @@ Future<TeamProfile?> showCreateTeamSheet(
   BuildContext context, {
   List<String> existingTeamNames = const [],
 }) {
-  return showModalBottomSheet<TeamProfile>(
+  return showCreaseSheet<TeamProfile>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
+    wrapInGlass: false,
     builder: (ctx) => _CreateTeamSheet(existingTeamNames: existingTeamNames),
   );
 }
@@ -89,7 +88,7 @@ class _CreateTeamSheetState extends State<_CreateTeamSheet> {
   Widget build(BuildContext context) {
     final c = context.crease;
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: GlassSurface(
         borderRadius:
             const BorderRadius.vertical(top: Radius.circular(CreaseRadius.sheet)),

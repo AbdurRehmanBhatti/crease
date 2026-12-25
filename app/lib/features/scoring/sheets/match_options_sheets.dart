@@ -18,14 +18,13 @@ Future<MatchConfig?> showReviseMatchSheet(
     text: currentTarget != null ? '$currentTarget' : '',
   );
 
-  return showModalBottomSheet<MatchConfig>(
+  return showCreaseSheet<MatchConfig>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
+    wrapInGlass: false,
     builder: (ctx) {
       final c = ctx.crease;
       return Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
         child: GlassSurface(
           borderRadius: const BorderRadius.vertical(
             top: Radius.circular(CreaseRadius.sheet),
@@ -101,10 +100,9 @@ Future<void> showMatchOptionsSheet(
   var currentPublic = isPublicLive;
   var busyVisibility = false;
   bool? pendingTarget;
-  return showModalBottomSheet<void>(
+  return showCreaseSheet<void>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
+    wrapInGlass: false,
     builder: (ctx) {
       final c = ctx.crease;
       return StatefulBuilder(

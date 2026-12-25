@@ -32,12 +32,14 @@ class LiveTabView extends StatefulWidget {
     required this.headerSliver,
     required this.onLiveCountChanged,
     required this.onStartMatch,
+    this.isActive = true,
     this.bottomClearance,
   });
 
   final Widget headerSliver;
   final ValueChanged<int> onLiveCountChanged;
   final VoidCallback onStartMatch;
+  final bool isActive;
   final double? bottomClearance;
 
   @override
@@ -59,35 +61,63 @@ class _LiveTabViewState extends State<LiveTabView> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _fetch(initial: true);
-    _startPolling();
+    if (widget.isActive) {
+      _fetch(initial: true);
+      _startPolling();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant LiveTabView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isActive != widget.isActive) {
+      if (widget.isActive) {
+        _fetch(initial: _snapshot == null);
+        _startPolling();
+      } else {
+        _stopPolling();
+      }
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _pollTimer?.cancel();
+    _stopPolling();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _lifecycleState = state;
-    if (state == AppLifecycleState.resumed) {
-      _fetch();
+    if (state == AppLifecycleState.resumed && widget.isActive) {
+      if (ModalRoute.of(context)?.isCurrent == true) {
+        _fetch();
+      }
       _startPolling();
     } else {
-      _pollTimer?.cancel();
-      _pollTimer = null;
+      _stopPolling();
     }
   }
 
-  void _startPolling() {
+  void _stopPolling() {
     _pollTimer?.cancel();
+    _pollTimer = null;
+  }
+
+  void _startPolling() {
+    _stopPolling();
+    if (!widget.isActive || _lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
     _pollTimer = Timer.periodic(_refreshInterval, (_) {
-      if (_lifecycleState == AppLifecycleState.resumed && mounted) {
-        _fetch();
+      if (!mounted ||
+          !widget.isActive ||
+          _lifecycleState != AppLifecycleState.resumed ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
       }
+      _fetch();
     });
   }
 
@@ -116,13 +146,18 @@ class _LiveTabViewState extends State<LiveTabView> with WidgetsBindingObserver {
   }
 
   Future<void> _openMatch(String matchId) async {
+    _stopPolling();
     await Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => ScorecardScreen(matchId: matchId)),
     );
-    if (mounted) _fetch();
+    if (mounted && widget.isActive) {
+      _fetch();
+      _startPolling();
+    }
   }
 
   Future<void> _openTournament(String tournamentId) async {
+    _stopPolling();
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => TournamentDetailScreen(
@@ -131,7 +166,10 @@ class _LiveTabViewState extends State<LiveTabView> with WidgetsBindingObserver {
         ),
       ),
     );
-    if (mounted) _fetch();
+    if (mounted && widget.isActive) {
+      _fetch();
+      _startPolling();
+    }
   }
 
   String _relativeAge(DateTime eventTime, DateTime referenceNow) {
@@ -174,7 +212,7 @@ class _LiveTabViewState extends State<LiveTabView> with WidgetsBindingObserver {
                   ),
                 ),
                 child: Container(
-                  height: 44,
+                  height: 48,
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
                     color: Theme.of(context).brightness == Brightness.dark

@@ -23,10 +23,9 @@ Future<void> showHandOverScoringSheet(
     subtitle: 'Pass the Baton syncs live balls across devices under your account.',
   );
   if (!ok || !context.mounted) return;
-  await showModalBottomSheet<void>(
+  await showCreaseSheet<void>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
+    wrapInGlass: false,
     builder: (ctx) => _HandOverSheet(state: state),
   );
 }
@@ -94,108 +93,124 @@ class _HandOverSheetState extends State<_HandOverSheet> {
       ),
       fillColor: c.surfaceSheet,
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const CreaseSheetHeader(
-            title: 'Hand over scoring',
-            subtitle:
-                'Share this 6-digit code with the next scorer so scoring transfers to their device without duplicate balls.',
-          ),
-          const SizedBox(height: 18),
-          if (_loading)
-            const CreaseSkeletonBox(height: 98)
-          else if (_error != null)
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: c.wicketRedSoft,
-                borderRadius: BorderRadius.circular(CreaseRadius.card),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const CreaseSheetHeader(
+                title: 'Hand over scoring',
+                subtitle:
+                    'Scan the QR or enter this 6-digit code on the next scorer\'s phone to transfer scoring cleanly.',
               ),
-              child: Column(
-                children: [
-                  Text(
-                    _error!,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodyMedium
-                        ?.copyWith(color: c.wicketRed),
+              const SizedBox(height: 16),
+              if (_loading)
+                const CreaseSkeletonBox(height: 220)
+              else if (_error != null)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: c.wicketRedSoft,
+                    borderRadius: BorderRadius.circular(CreaseRadius.card),
                   ),
-                  const SizedBox(height: 10),
-                  OutlinedButton(
-                    onPressed: _generateCode,
-                    child: const Text('Retry'),
+                  child: Column(
+                    children: [
+                      Text(
+                        _error!,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodyMedium
+                            ?.copyWith(color: c.wicketRed),
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton(
+                        onPressed: _generateCode,
+                        child: const Text('Retry'),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            )
-          else ...[
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
-              decoration: BoxDecoration(
-                color: c.pitchGreenSoft,
-                borderRadius: BorderRadius.circular(CreaseRadius.card),
-                border: Border.all(color: c.pitchGreen.withValues(alpha: 0.28)),
-              ),
-              child: Column(
-                children: [
-                  Text(
-                    'Scorer code',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                          color: c.pitchGreen,
+                )
+              else ...[
+                Container(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                  decoration: BoxDecoration(
+                    color: c.pitchGreenSoft,
+                    borderRadius: BorderRadius.circular(CreaseRadius.card),
+                    border:
+                        Border.all(color: c.pitchGreen.withValues(alpha: 0.28)),
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        'Scorer code',
+                        style: Theme.of(context)
+                            .textTheme
+                            .labelMedium
+                            ?.copyWith(
+                              color: c.pitchGreen,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _formatCode(_code!),
+                        style: creaseNumeralStyle(
+                          fontSize: 36,
                           fontWeight: FontWeight.w700,
+                          color: c.pitchGreen,
+                          letterSpacing: 6,
                         ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _formatCode(_code!),
-                    style: creaseNumeralStyle(
-                      fontSize: 40,
-                      fontWeight: FontWeight.w700,
-                      color: c.pitchGreen,
-                      letterSpacing: 6,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Clipboard.setData(ClipboardData(text: _code!));
-                      setState(() => _copied = true);
-                    },
-                    icon: Icon(
-                      _copied ? Icons.check_rounded : Icons.copy_rounded,
-                      size: 18,
-                    ),
-                    label: Text(_copied ? 'Copied' : 'Copy code'),
+                      ),
+                      const SizedBox(height: 12),
+                      CreaseQrCodeCard(
+                        data: CreaseLinks.scorerHandoverUrl(_code!),
+                        size: 136,
+                        caption: 'Scan with camera to take over scoring',
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: () {
-                      final codeFormatted = _formatCode(_code!);
-                      final text =
-                          'Take over scoring for ${widget.state.config.title} on Crease.\n'
-                          'Open Crease -> Matches -> Join scorer and enter code: $codeFormatted\n'
-                          'Live scorecard: ${CreaseLinks.liveMatchUrl(widget.state.config.id)}';
-                      Share.share(text);
-                    },
-                    icon: const Icon(Icons.share_rounded, size: 18),
-                    label: const Text('Share code'),
-                  ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: _code!));
+                          setState(() => _copied = true);
+                        },
+                        icon: Icon(
+                          _copied ? Icons.check_rounded : Icons.copy_rounded,
+                          size: 18,
+                        ),
+                        label: Text(_copied ? 'Copied' : 'Copy code'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () {
+                          final codeFormatted = _formatCode(_code!);
+                          final link = CreaseLinks.scorerHandoverUrl(_code!);
+                          final text =
+                              'Take over scoring for ${widget.state.config.title} on Crease.\n'
+                              '$link\n'
+                              'Or open Crease -> Matches -> Join scorer and enter code: $codeFormatted';
+                          Share.share(text);
+                        },
+                        icon: const Icon(Icons.share_rounded, size: 18),
+                        label: const Text('Share code'),
+                      ),
+                    ),
+                  ],
                 ),
               ],
-            ),
-          ],
-        ],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -203,17 +218,21 @@ class _HandOverSheetState extends State<_HandOverSheet> {
 
 /// Prompts for a 6-digit scorer handover code, claims the scoring baton,
 /// downloads the match into local SQLite, and returns the joined `matchId`.
-Future<String?> showJoinAsScorerSheet(BuildContext context) async {
-  return showModalBottomSheet<String>(
+Future<String?> showJoinAsScorerSheet(
+  BuildContext context, {
+  String? initialCode,
+}) async {
+  return showCreaseSheet<String>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (ctx) => const _JoinScorerSheet(),
+    wrapInGlass: false,
+    builder: (ctx) => _JoinScorerSheet(initialCode: initialCode),
   );
 }
 
 class _JoinScorerSheet extends StatefulWidget {
-  const _JoinScorerSheet();
+  const _JoinScorerSheet({this.initialCode});
+
+  final String? initialCode;
 
   @override
   State<_JoinScorerSheet> createState() => _JoinScorerSheetState();
@@ -222,7 +241,20 @@ class _JoinScorerSheet extends StatefulWidget {
 class _JoinScorerSheetState extends State<_JoinScorerSheet> {
   final _ctrl = TextEditingController();
   bool _submitting = false;
+  bool _checkingAuth = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final init = widget.initialCode?.replaceAll(RegExp(r'[^0-9]'), '') ?? '';
+    if (init.length == 6) {
+      _ctrl.text = init;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _submit(init);
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -230,12 +262,27 @@ class _JoinScorerSheetState extends State<_JoinScorerSheet> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    final digits = _ctrl.text.replaceAll(RegExp(r'[^0-9]'), '');
+  Future<void> _submit([String? overrideCode]) async {
+    if (_submitting || _checkingAuth) return;
+    final digits =
+        (overrideCode ?? _ctrl.text).replaceAll(RegExp(r'[^0-9]'), '');
     if (digits.length != 6) {
       setState(() => _error = 'Enter the 6-digit scorer code.');
       return;
     }
+    _checkingAuth = true;
+    final bool signedIn;
+    try {
+      signedIn = await requireSignedInAccount(
+        context,
+        title: 'Sign in to take over scoring',
+        subtitle:
+            'Pass the Baton syncs live deliveries across devices under your account.',
+      );
+    } finally {
+      _checkingAuth = false;
+    }
+    if (!signedIn || !mounted) return;
     setState(() {
       _submitting = true;
       _error = null;
@@ -263,58 +310,58 @@ class _JoinScorerSheetState extends State<_JoinScorerSheet> {
   @override
   Widget build(BuildContext context) {
     final c = context.crease;
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-      child: GlassSurface(
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(CreaseRadius.sheet),
-        ),
-        fillColor: c.surfaceSheet,
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const CreaseSheetHeader(
-              title: 'Join as scorer',
-              subtitle:
-                  'Enter the 6-digit handover code from the current scorer.',
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _ctrl,
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              maxLength: 7,
-              textAlign: TextAlign.center,
-              style: creaseNumeralStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.w700,
-                color: c.inkPrimary,
-                letterSpacing: 6,
+    return PopScope(
+      canPop: !_submitting,
+      child: Padding(
+        padding:
+            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: GlassSurface(
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(CreaseRadius.sheet),
+          ),
+          fillColor: c.surfaceSheet,
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+          child: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const CreaseSheetHeader(
+                    title: 'Join as scorer',
+                    subtitle:
+                        'Enter the 6-digit handover code from the current scorer.',
+                  ),
+                  const SizedBox(height: 18),
+                  CreasePinCodeInput(
+                    controller: _ctrl,
+                    autofocus: widget.initialCode == null,
+                    enabled: !_submitting,
+                    errorText: _error,
+                    onChanged: (_) {
+                      if (_error != null) setState(() => _error = null);
+                    },
+                    onCompleted: _submit,
+                  ),
+                  const SizedBox(height: 18),
+                  FilledButton(
+                    onPressed: _submitting ? null : () => _submit(),
+                    child: _submitting
+                        ? SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: c.onPitchGreen,
+                            ),
+                          )
+                        : const Text('Take over scoring'),
+                  ),
+                ],
               ),
-              decoration: InputDecoration(
-                counterText: '',
-                hintText: '000 000',
-                errorText: _error,
-              ),
-              onSubmitted: (_) => _submit(),
             ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _submitting ? null : _submit,
-              child: _submitting
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Text('Take over scoring'),
-            ),
-          ],
+          ),
         ),
       ),
     );

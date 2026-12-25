@@ -32,9 +32,7 @@ Future<bool> requireSignedInAccount(
     subtitle: subtitle,
   );
   if (message != null && context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    showCreaseToast(context, message);
   }
   return isSignedInAccount();
 }
@@ -89,12 +87,11 @@ Future<String?> showCreaseAuthSheet(
   ];
   final guestSummary = guestParts.join(' · ');
 
-  final done = await showModalBottomSheet<String>(
+  final done = await showCreaseSheet<String>(
     context: context,
-    isScrollControlled: true,
     isDismissible: false,
     enableDrag: false,
-    backgroundColor: Colors.transparent,
+    wrapInGlass: false,
     builder: (ctx) {
       final c = ctx.crease;
       return StatefulBuilder(
@@ -288,7 +285,7 @@ Future<String?> showCreaseAuthSheet(
             canPop: !isBusy,
             child: Padding(
               padding: EdgeInsets.only(
-                bottom: MediaQuery.of(ctx).viewInsets.bottom,
+                bottom: MediaQuery.viewInsetsOf(ctx).bottom,
               ),
               child: GlassSurface(
                 borderRadius:

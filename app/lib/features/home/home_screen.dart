@@ -353,17 +353,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
     await _refreshSingleMatch(match.config.id);
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            goPublic
-                ? 'Match is now public on the Live tab.'
-                : 'Match switched to Unlisted (link only).',
-          ),
-        ),
-      );
+    showCreaseToast(
+      context,
+      goPublic
+          ? 'Match is now public on the Live tab.'
+          : 'Match switched to Unlisted (link only).',
+      icon: goPublic ? Icons.public_rounded : Icons.link_rounded,
+    );
     unawaited(_refreshPublicLiveCount(force: true));
   }
 
@@ -1303,6 +1299,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             // Tab 1: Live (lazy-mounted on first visit, kept alive thereafter)
             if (_liveTabMounted || _navIndex == 1)
               LiveTabView(
+                isActive: _navIndex == 1,
                 headerSliver: _headerSliver(1),
                 bottomClearance: bottomClearance,
                 onLiveCountChanged: (count) {

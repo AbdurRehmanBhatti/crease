@@ -115,8 +115,8 @@ class _ScorecardOversTabState extends State<ScorecardOversTab> {
               onPressed: () => widget.onEditBall!(selectedBall),
               style: TextButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                minimumSize: const Size(0, 32),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                minimumSize: const Size(48, 48),
+                tapTargetSize: MaterialTapTargetSize.padded,
               ),
               icon: const Icon(Icons.edit_outlined, size: 14),
               label: const Text('Edit'),
@@ -137,42 +137,58 @@ class _ScorecardOversTabState extends State<ScorecardOversTab> {
         .reversed
         .toList();
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
-      children: [
-        if (widget.hasBothInnings) ...[
-          ScorecardInningsSwitcher(
-            state: widget.state,
-            selectedInnings: widget.selectedInnings,
-            onSelect: widget.onSelectInnings,
-          ),
-          const SizedBox(height: 14),
-        ],
-        if (nonEmptyOvers.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 48),
-            child: Center(
-              child: Text(
-                'No balls bowled yet.',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ),
-          )
-        else ...[
-          Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 8),
-            child: Text(
-              widget.onEditBall != null
-                  ? 'Tap any delivery to inspect or edit'
-                  : 'Tap any delivery to inspect ball details',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: c.inkSecondary,
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (widget.hasBothInnings) ...[
+                  ScorecardInningsSwitcher(
+                    state: widget.state,
+                    selectedInnings: widget.selectedInnings,
+                    onSelect: widget.onSelectInnings,
                   ),
+                  const SizedBox(height: 14),
+                ],
+                if (nonEmptyOvers.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 48),
+                    child: Center(
+                      child: Text(
+                        'No balls bowled yet.',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(
+                      start: 4,
+                      bottom: 8,
+                    ),
+                    child: Text(
+                      widget.onEditBall != null
+                          ? 'Tap any delivery to inspect or edit'
+                          : 'Tap any delivery to inspect ball details',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: c.inkSecondary,
+                          ),
+                    ),
+                  ),
+              ],
             ),
           ),
-          for (var i = 0; i < nonEmptyOvers.length; i++) ...[
-            Builder(
-              builder: (context) {
+        ),
+        if (nonEmptyOvers.isNotEmpty)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+            sliver: SliverList.separated(
+              itemCount: nonEmptyOvers.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
+              itemBuilder: (context, i) {
                 final ov = nonEmptyOvers[i];
                 final wickets = ov.balls.where((b) => b.isWicket).toList();
                 final selectedIndex = ov.balls
@@ -239,8 +255,8 @@ class _ScorecardOversTabState extends State<ScorecardOversTab> {
                               borderRadius: BorderRadius.circular(999),
                               scale: 0.92,
                               child: SizedBox(
-                                width: 42,
-                                height: 44,
+                                width: 48,
+                                height: 48,
                                 child: Center(
                                   child: ScorecardSmallBallBadge(
                                     ball: b,
@@ -296,9 +312,7 @@ class _ScorecardOversTabState extends State<ScorecardOversTab> {
                 );
               },
             ),
-            if (i != nonEmptyOvers.length - 1) const SizedBox(height: 10),
-          ],
-        ],
+          ),
       ],
     );
   }

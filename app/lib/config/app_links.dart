@@ -23,6 +23,9 @@ class CreaseLinks {
   static String teamInviteUrl(String code) =>
       '$liveScorecardBaseUrl?team-code=${Uri.encodeQueryComponent(code)}';
 
+  static String scorerHandoverUrl(String code) =>
+      '$liveScorecardBaseUrl?scorer-code=${Uri.encodeQueryComponent(code)}';
+
   /// Extracts a canonical UUID match ID from either:
   /// - `https://abdurrehmanbhatti.github.io/crease/?match=<uuid>`
   /// - `crease://match/<uuid>` or `crease://match?match=<uuid>`
@@ -69,12 +72,35 @@ class CreaseLinks {
   static String? parseTeamInviteCode(Uri uri) {
     final q = uri.queryParameters['team-code']?.trim();
     if (q != null && q.isNotEmpty) {
-      return q.replaceAll(RegExp(r'[^0-9]'), '');
+      final digits = q.replaceAll(RegExp(r'[^0-9]'), '');
+      return digits.isEmpty ? null : digits;
     }
     if (uri.scheme == 'crease' && uri.host == 'join-team') {
       final segs = uri.pathSegments.where((s) => s.trim().isNotEmpty).toList();
       if (segs.isNotEmpty) {
-        return Uri.decodeComponent(segs.first).replaceAll(RegExp(r'[^0-9]'), '');
+        final digits =
+            Uri.decodeComponent(segs.first).replaceAll(RegExp(r'[^0-9]'), '');
+        return digits.isEmpty ? null : digits;
+      }
+    }
+    return null;
+  }
+
+  /// Extracts a 6-digit scorer handover code from either:
+  /// - `https://abdurrehmanbhatti.github.io/crease/?scorer-code=<6-digits>`
+  /// - `crease://join-scorer/<6-digits>`
+  static String? parseScorerHandoverCode(Uri uri) {
+    final q = uri.queryParameters['scorer-code']?.trim();
+    if (q != null && q.isNotEmpty) {
+      final digits = q.replaceAll(RegExp(r'[^0-9]'), '');
+      return digits.isEmpty ? null : digits;
+    }
+    if (uri.scheme == 'crease' && uri.host == 'join-scorer') {
+      final segs = uri.pathSegments.where((s) => s.trim().isNotEmpty).toList();
+      if (segs.isNotEmpty) {
+        final digits =
+            Uri.decodeComponent(segs.first).replaceAll(RegExp(r'[^0-9]'), '');
+        return digits.isEmpty ? null : digits;
       }
     }
     return null;

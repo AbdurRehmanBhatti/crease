@@ -52,6 +52,7 @@ class _SearchScreenState extends State<SearchScreen> {
   Timer? _debounce;
   int _seq = 0;
   bool _searchingRemote = false;
+  bool _remoteOffline = false;
 
   late List<MatchSummaryEntry> _localMatchEntries;
   late List<PlayerCareerStats> _localPlayerStats;
@@ -172,17 +173,20 @@ class _SearchScreenState extends State<SearchScreen> {
     super.dispose();
   }
 
-  void _scheduleRemoteSearch(String text) {
+  void _scheduleRemoteSearch(String text, {bool immediate = false}) {
     _debounce?.cancel();
+    final seq = ++_seq;
     final clean = text.trim();
     if (clean.length < 2) {
       if (_searchingRemote ||
+          _remoteOffline ||
           _remoteTeams.isNotEmpty ||
           _remoteMatches.isNotEmpty ||
           _remoteTournaments.isNotEmpty ||
           _remotePlayers.isNotEmpty) {
         setState(() {
           _searchingRemote = false;
+          _remoteOffline = false;
           _remoteTeams = const [];
           _remoteMatches = const [];
           _remoteTournaments = const [];
@@ -191,13 +195,19 @@ class _SearchScreenState extends State<SearchScreen> {
       }
       return;
     }
-    final seq = ++_seq;
-    setState(() => _searchingRemote = true);
-    _debounce = Timer(const Duration(milliseconds: 300), () async {
+    setState(() {
+      _searchingRemote = true;
+      if (immediate) _remoteOffline = false;
+    });
+    _debounce = Timer(
+      immediate ? Duration.zero : const Duration(milliseconds: 300),
+      () async {
       final store = LocalEventStore.instance;
       final localTeamIds = {for (final t in widget.localTeams) t.id};
       final localMatchIds = {for (final m in _localMatchEntries) m.config.id};
       final localTourneyIds = {for (final t in widget.localTournaments) t.id};
+      var hadRemoteError = false;
+      void markError() => hadRemoteError = true;
 
       final results = await Future.wait([
         store.searchPublicTeams(
@@ -205,21 +215,25 @@ class _SearchScreenState extends State<SearchScreen> {
           limit: 8,
           excludeIds: localTeamIds,
           dedupeByName: false,
+          onError: markError,
         ),
         store.searchPublicMatches(
           clean,
           limit: 8,
           excludeIds: localMatchIds,
+          onError: markError,
         ),
         store.searchPublicTournaments(
           clean,
           limit: 8,
           excludeIds: localTourneyIds,
+          onError: markError,
         ),
         store.searchPublicPlayers(
           clean,
           limit: 10,
           excludeTeamIds: localTeamIds,
+          onError: markError,
         ),
       ]);
       if (!mounted || seq != _seq) return;
@@ -261,8 +275,10 @@ class _SearchScreenState extends State<SearchScreen> {
               String? teamLocation,
             })>;
         _searchingRemote = false;
+        _remoteOffline = hadRemoteError;
       });
-    });
+    },
+    );
   }
 
   void _openPlayerProfile(
@@ -458,7 +474,9 @@ class _SearchScreenState extends State<SearchScreen> {
                           if (chipCtx != null) {
                             Scrollable.ensureVisible(
                               chipCtx,
-                              duration: const Duration(milliseconds: 240),
+                              duration: MediaQuery.disableAnimationsOf(context)
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 240),
                               curve: Curves.easeOutCubic,
                               alignment: 0.5,
                             );
@@ -502,240 +520,404 @@ class _SearchScreenState extends State<SearchScreen> {
                     ? Center(
                         child: Padding(
                           padding: const EdgeInsets.all(32),
-                          child: Text(
-                            _searchingRemote
-                                ? 'Searching Crease…'
-                                : 'No results for "$raw".',
-                            style: Theme.of(context).textTheme.bodyMedium,
-                          ),
+                          child: _remoteOffline && !_searchingRemote
+                              ? Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.cloud_off_rounded,
+                                      size: 34,
+                                      color: c.inkSecondary
+                                          .withValues(alpha: 0.7),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      'Offline · No saved results for "$raw"',
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleSmall,
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Check your connection to search public teams, matches, and players.',
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
+                                    ),
+                                    const SizedBox(height: 14),
+                                    OutlinedButton.icon(
+                                      onPressed: () => _scheduleRemoteSearch(
+                                        raw,
+                                        immediate: true,
+                                      ),
+                                      icon: const Icon(
+                                        Icons.refresh_rounded,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Retry search'),
+                                    ),
+                                  ],
+                                )
+                              : Text(
+                                  _searchingRemote
+                                      ? 'Searching Crease…'
+                                      : 'No results for "$raw".',
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                ),
                         ),
                       )
-                    : ListView(
+                    : CustomScrollView(
                         keyboardDismissBehavior:
                             ScrollViewKeyboardDismissBehavior.onDrag,
-                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-                        children: [
+                        slivers: [
+                          const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                          if (_remoteOffline &&
+                              !_searchingRemote &&
+                              raw.length >= 2)
+                            SliverPadding(
+                              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+                              sliver: SliverToBoxAdapter(
+                                child: GlassSurface(
+                                  fillColor: c.surfaceKey,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.cloud_off_rounded,
+                                        size: 16,
+                                        color: c.inkSecondary,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          'Offline · Showing saved results only',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall,
+                                        ),
+                                      ),
+                                      TextButton(
+                                        style: TextButton.styleFrom(
+                                          minimumSize: const Size(48, 48),
+                                        ),
+                                        onPressed: () => _scheduleRemoteSearch(
+                                          raw,
+                                          immediate: true,
+                                        ),
+                                        child: const Text('Retry'),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
                           if (showMatches &&
                               (localMatches.isNotEmpty ||
                                   _remoteMatches.isNotEmpty)) ...[
-                            _SectionLabel('Matches'),
-                            for (final m in localMatches)
-                              _ResultCard(
-                                leading: CreaseTeamBadge(
-                                  name: m.config.teamA,
-                                  teamId: m.config.teamAId,
-                                  size: 38,
-                                  highlighted: m.summary.status ==
-                                          MatchStatus.live &&
-                                      !m.summary.isStaleLive(m.config),
-                                ),
-                                title: '${m.config.teamA} v ${m.config.teamB}',
-                                subtitle: m.summary.status == MatchStatus.live
-                                    ? (m.summary.isStaleLive(m.config)
-                                        ? 'Paused · ${m.config.formatLabel}'
-                                        : 'Live · ${m.config.formatLabel}')
-                                    : m.summary.status == MatchStatus.scheduled &&
-                                            m.config.scheduledAt != null
-                                        ? 'Upcoming · ${MatchConfig.formatScheduledCompact(m.config.scheduledAt!)}'
-                                        : (m.summary.resultSummary ??
-                                            m.config.formatLabel),
-                                onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                        m.summary.status == MatchStatus.live
-                                            ? ScoringScreen(matchId: m.config.id)
-                                            : ScorecardScreen(
-                                                matchId: m.config.id,
-                                              ),
-                                  ),
-                                ),
+                            const SliverPadding(
+                              padding: EdgeInsets.symmetric(horizontal: 20),
+                              sliver: SliverToBoxAdapter(
+                                child: _SectionLabel('Matches'),
                               ),
-                            for (final rm in _remoteMatches)
-                              _ResultCard(
-                                leading: CreaseTeamBadge(
-                                  name: rm.teamA,
-                                  size: 38,
-                                ),
-                                title: '${rm.teamA} v ${rm.teamB}',
-                                subtitle: 'On Crease · ${rm.formatLabel}',
-                                onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                        ScorecardScreen(matchId: rm.id),
-                                  ),
-                                ),
+                            ),
+                            SliverPadding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 20),
+                              sliver: SliverList.builder(
+                                itemCount: localMatches.length +
+                                    _remoteMatches.length,
+                                itemBuilder: (_, i) {
+                                  if (i < localMatches.length) {
+                                    final m = localMatches[i];
+                                    return _ResultCard(
+                                      leading: CreaseTeamBadge(
+                                        name: m.config.teamA,
+                                        teamId: m.config.teamAId,
+                                        size: 38,
+                                        highlighted: m.summary.status ==
+                                                MatchStatus.live &&
+                                            !m.summary.isStaleLive(m.config),
+                                      ),
+                                      title:
+                                          '${m.config.teamA} v ${m.config.teamB}',
+                                      subtitle: m.summary.status ==
+                                              MatchStatus.live
+                                          ? (m.summary.isStaleLive(m.config)
+                                              ? 'Paused · ${m.config.formatLabel}'
+                                              : 'Live · ${m.config.formatLabel}')
+                                          : m.summary.status ==
+                                                      MatchStatus.scheduled &&
+                                                  m.config.scheduledAt != null
+                                              ? 'Upcoming · ${MatchConfig.formatScheduledCompact(m.config.scheduledAt!)}'
+                                              : (m.summary.resultSummary ??
+                                                  m.config.formatLabel),
+                                      onTap: () => Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                          builder: (_) => m.summary.status ==
+                                                  MatchStatus.live
+                                              ? ScoringScreen(
+                                                  matchId: m.config.id,
+                                                )
+                                              : ScorecardScreen(
+                                                  matchId: m.config.id,
+                                                ),
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                  final rm =
+                                      _remoteMatches[i - localMatches.length];
+                                  return _ResultCard(
+                                    leading: CreaseTeamBadge(
+                                      name: rm.teamA,
+                                      size: 38,
+                                    ),
+                                    title: '${rm.teamA} v ${rm.teamB}',
+                                    subtitle: 'On Crease · ${rm.formatLabel}',
+                                    onTap: () => Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            ScorecardScreen(matchId: rm.id),
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
+                            ),
                           ],
                           if (showTeams &&
                               (localTeams.isNotEmpty ||
                                   _remoteTeams.isNotEmpty)) ...[
-                            _SectionLabel('Teams'),
-                            for (final t in localTeams)
-                              _ResultCard(
-                                leading: CreaseTeamBadge(
-                                  name: t.name,
-                                  teamId: t.id,
-                                  avatarUrl: t.logoUrl,
-                                  size: 38,
-                                  highlighted: t.isMyTeam,
-                                ),
-                                title: t.name,
-                                subtitle: [
-                                  if (t.location != null &&
-                                      t.location!.isNotEmpty)
-                                    t.location!,
-                                  '${t.players.length} ${t.players.length == 1 ? 'player' : 'players'}',
-                                ].join(' · '),
-                                onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => TeamDetailScreen(
-                                      teamName: t.name,
-                                      savedProfile: t,
-                                      initialRoster: t.players,
-                                      matches: widget.localMatches,
-                                      matchSummaries: _localMatchEntries,
-                                    ),
-                                  ),
-                                ),
+                            const SliverPadding(
+                              padding: EdgeInsets.symmetric(horizontal: 20),
+                              sliver: SliverToBoxAdapter(
+                                child: _SectionLabel('Teams'),
                               ),
-                            for (final rt in _remoteTeams)
-                              _ResultCard(
-                                leading: CreaseTeamBadge(
-                                  name: rt.name,
-                                  teamId: rt.id,
-                                  avatarUrl: rt.logoUrl,
-                                  size: 38,
-                                ),
-                                title: rt.name,
-                                subtitle: [
-                                  'On Crease',
-                                  if (rt.location != null &&
-                                      rt.location!.isNotEmpty)
-                                    rt.location!,
-                                  if (rt.squad.isNotEmpty)
-                                    '${rt.squad.length} ${rt.squad.length == 1 ? 'player' : 'players'}',
-                                ].join(' · '),
-                                onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => TeamDetailScreen(
-                                      teamName: rt.name,
-                                      savedProfile: TeamProfile(
-                                        id: rt.id,
-                                        name: rt.name,
-                                        location: rt.location,
-                                        profileCode: rt.profileCode,
-                                        isMyTeam: false,
-                                        isOwner: false,
-                                        squad: rt.squad,
-                                        createdAt: DateTime.now(),
+                            ),
+                            SliverPadding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 20),
+                              sliver: SliverList.builder(
+                                itemCount:
+                                    localTeams.length + _remoteTeams.length,
+                                itemBuilder: (_, i) {
+                                  if (i < localTeams.length) {
+                                    final t = localTeams[i];
+                                    return _ResultCard(
+                                      leading: CreaseTeamBadge(
+                                        name: t.name,
+                                        teamId: t.id,
+                                        avatarUrl: t.logoUrl,
+                                        size: 38,
+                                        highlighted: t.isMyTeam,
                                       ),
-                                      initialRoster:
-                                          rt.squad.map((p) => p.displayName).toList(),
-                                      matches: widget.localMatches,
-                                      matchSummaries: _localMatchEntries,
-                                      readOnlyPublic: true,
+                                      title: t.name,
+                                      subtitle: [
+                                        if (t.location != null &&
+                                            t.location!.isNotEmpty)
+                                          t.location!,
+                                        '${t.players.length} ${t.players.length == 1 ? 'player' : 'players'}',
+                                      ].join(' · '),
+                                      onTap: () => Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                          builder: (_) => TeamDetailScreen(
+                                            teamName: t.name,
+                                            savedProfile: t,
+                                            initialRoster: t.players,
+                                            matches: widget.localMatches,
+                                            matchSummaries: _localMatchEntries,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                  final rt =
+                                      _remoteTeams[i - localTeams.length];
+                                  return _ResultCard(
+                                    leading: CreaseTeamBadge(
+                                      name: rt.name,
+                                      teamId: rt.id,
+                                      avatarUrl: rt.logoUrl,
+                                      size: 38,
                                     ),
-                                  ),
-                                ),
+                                    title: rt.name,
+                                    subtitle: [
+                                      'On Crease',
+                                      if (rt.location != null &&
+                                          rt.location!.isNotEmpty)
+                                        rt.location!,
+                                      if (rt.squad.isNotEmpty)
+                                        '${rt.squad.length} ${rt.squad.length == 1 ? 'player' : 'players'}',
+                                    ].join(' · '),
+                                    onTap: () => Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => TeamDetailScreen(
+                                          teamName: rt.name,
+                                          savedProfile: TeamProfile(
+                                            id: rt.id,
+                                            name: rt.name,
+                                            location: rt.location,
+                                            profileCode: rt.profileCode,
+                                            isMyTeam: false,
+                                            isOwner: false,
+                                            squad: rt.squad,
+                                            createdAt: DateTime.now(),
+                                          ),
+                                          initialRoster: rt.squad
+                                              .map((p) => p.displayName)
+                                              .toList(),
+                                          matches: widget.localMatches,
+                                          matchSummaries: _localMatchEntries,
+                                          readOnlyPublic: true,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
+                            ),
                           ],
                           if (showTournaments &&
                               (localTournaments.isNotEmpty ||
                                   _remoteTournaments.isNotEmpty)) ...[
-                            _SectionLabel('Tournaments'),
-                            for (final t in localTournaments)
-                              _ResultCard(
-                                leading: const CreaseTournamentBadge(
-                                  size: 38,
-                                ),
-                                title: t.name,
-                                subtitle: [
-                                  '${t.formatLabel} · ${t.teams.length} teams',
-                                  if (t.location != null &&
-                                      t.location!.isNotEmpty)
-                                    t.location!,
-                                  if (t.dateRangeLabel != null)
-                                    t.dateRangeLabel!,
-                                ].join(' · '),
-                                onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => TournamentDetailScreen(
-                                      tournamentId: t.id,
-                                    ),
-                                  ),
-                                ),
+                            const SliverPadding(
+                              padding: EdgeInsets.symmetric(horizontal: 20),
+                              sliver: SliverToBoxAdapter(
+                                child: _SectionLabel('Tournaments'),
                               ),
-                            for (final rt in _remoteTournaments)
-                              _ResultCard(
-                                leading: const CreaseTournamentBadge(
-                                  size: 38,
-                                ),
-                                title: rt.name,
-                                subtitle: [
-                                  'On Crease',
-                                  '${rt.formatLabel} · ${rt.teamCount} teams',
-                                  if (rt.location != null &&
-                                      rt.location!.isNotEmpty)
-                                    rt.location!,
-                                  if (rt.dateRangeLabel != null)
-                                    rt.dateRangeLabel!,
-                                ].join(' · '),
-                                onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => TournamentDetailScreen(
-                                      tournamentId: rt.id,
-                                      readOnlyPublic: true,
+                            ),
+                            SliverPadding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 20),
+                              sliver: SliverList.builder(
+                                itemCount: localTournaments.length +
+                                    _remoteTournaments.length,
+                                itemBuilder: (_, i) {
+                                  if (i < localTournaments.length) {
+                                    final t = localTournaments[i];
+                                    return _ResultCard(
+                                      leading: const CreaseTournamentBadge(
+                                        size: 38,
+                                      ),
+                                      title: t.name,
+                                      subtitle: [
+                                        '${t.formatLabel} · ${t.teams.length} teams',
+                                        if (t.location != null &&
+                                            t.location!.isNotEmpty)
+                                          t.location!,
+                                        if (t.dateRangeLabel != null)
+                                          t.dateRangeLabel!,
+                                      ].join(' · '),
+                                      onTap: () => Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                          builder: (_) =>
+                                              TournamentDetailScreen(
+                                            tournamentId: t.id,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                  final rt = _remoteTournaments[
+                                      i - localTournaments.length];
+                                  return _ResultCard(
+                                    leading: const CreaseTournamentBadge(
+                                      size: 38,
                                     ),
-                                  ),
-                                ),
+                                    title: rt.name,
+                                    subtitle: [
+                                      'On Crease',
+                                      '${rt.formatLabel} · ${rt.teamCount} teams',
+                                      if (rt.location != null &&
+                                          rt.location!.isNotEmpty)
+                                        rt.location!,
+                                      if (rt.dateRangeLabel != null)
+                                        rt.dateRangeLabel!,
+                                    ].join(' · '),
+                                    onTap: () => Navigator.of(context).push(
+                                      MaterialPageRoute(
+                                        builder: (_) => TournamentDetailScreen(
+                                          tournamentId: rt.id,
+                                          readOnlyPublic: true,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
+                            ),
                           ],
                           if (showPlayers &&
                               (playerEntries.isNotEmpty ||
                                   _remotePlayers.isNotEmpty)) ...[
-                            _SectionLabel('Players'),
-                            for (final p in playerEntries)
-                              _ResultCard(
-                                leading: CreasePlayerAvatar(
-                                  name: p.name,
-                                  size: 38,
-                                ),
-                                title: p.name,
-                                subtitle: p.stats != null
-                                    ? '${p.stats!.runs}r · ${p.stats!.wickets}w · ${p.stats!.mvpPoints.toStringAsFixed(0)} MVP'
-                                    : (p.teams.isNotEmpty
-                                        ? p.teams.join(', ')
-                                        : 'Squad player'),
-                                onTap: () => _openPlayerProfile(
-                                  context,
-                                  name: p.name,
-                                  playerId: p.stats?.playerId,
-                                  teams: p.teams,
-                                ),
+                            const SliverPadding(
+                              padding: EdgeInsets.symmetric(horizontal: 20),
+                              sliver: SliverToBoxAdapter(
+                                child: _SectionLabel('Players'),
                               ),
-                            for (final rp in _remotePlayers)
-                              _ResultCard(
-                                leading: CreasePlayerAvatar(
-                                  name: rp.playerName,
-                                  avatarUrl: rp.avatarUrl,
-                                  size: 38,
-                                ),
-                                title: rp.playerName,
-                                subtitle: [
-                                  'On Crease',
-                                  rp.teamName,
-                                  if (rp.teamLocation != null) rp.teamLocation!,
-                                ].join(' · '),
-                                onTap: () => _openPlayerProfile(
-                                  context,
-                                  name: rp.playerName,
-                                  playerId: rp.playerId,
-                                  role: rp.role,
-                                  avatarUrl: rp.avatarUrl,
-                                  teams: [rp.teamName],
-                                ),
+                            ),
+                            SliverPadding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 20),
+                              sliver: SliverList.builder(
+                                itemCount: playerEntries.length +
+                                    _remotePlayers.length,
+                                itemBuilder: (_, i) {
+                                  if (i < playerEntries.length) {
+                                    final p = playerEntries[i];
+                                    return _ResultCard(
+                                      leading: CreasePlayerAvatar(
+                                        name: p.name,
+                                        size: 38,
+                                      ),
+                                      title: p.name,
+                                      subtitle: p.stats != null
+                                          ? '${p.stats!.runs}r · ${p.stats!.wickets}w · ${p.stats!.mvpPoints.toStringAsFixed(0)} MVP'
+                                          : (p.teams.isNotEmpty
+                                              ? p.teams.join(', ')
+                                              : 'Squad player'),
+                                      onTap: () => _openPlayerProfile(
+                                        context,
+                                        name: p.name,
+                                        playerId: p.stats?.playerId,
+                                        teams: p.teams,
+                                      ),
+                                    );
+                                  }
+                                  final rp =
+                                      _remotePlayers[i - playerEntries.length];
+                                  return _ResultCard(
+                                    leading: CreasePlayerAvatar(
+                                      name: rp.playerName,
+                                      avatarUrl: rp.avatarUrl,
+                                      size: 38,
+                                    ),
+                                    title: rp.playerName,
+                                    subtitle: [
+                                      'On Crease',
+                                      rp.teamName,
+                                      if (rp.teamLocation != null)
+                                        rp.teamLocation!,
+                                    ].join(' · '),
+                                    onTap: () => _openPlayerProfile(
+                                      context,
+                                      name: rp.playerName,
+                                      playerId: rp.playerId,
+                                      role: rp.role,
+                                      avatarUrl: rp.avatarUrl,
+                                      teams: [rp.teamName],
+                                    ),
+                                  );
+                                },
                               ),
+                            ),
                           ],
+                          const SliverToBoxAdapter(child: SizedBox(height: 28)),
                         ],
                       ),
           ),

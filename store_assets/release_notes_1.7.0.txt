@@ -1,0 +1,5 @@
+en-US:
+• Visual Knockout Bracket: follow tournament rounds from Round 1 to the Final with connected winner lines
+• QR & 6-Digit PIN Handover: scan a QR code or type a 6-box PIN to take over live scoring or join a team
+• Faster Ball 1 Start: pick both openers and the opening bowler together in one quick sheet
+• Offline Fonts, Cached Avatars & Polish: faster offline startup, larger touch targets, RTL chart support, and stability fixes

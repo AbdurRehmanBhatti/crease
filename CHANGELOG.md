@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.7.0+9 — 2026-12-25
+
+### Added
+- **Visual Tournament Knockout Bracket**: Added a connected horizontal bracket tree (`TournamentKnockoutBracket`) with exact winner connector lines for 2–16 team brackets (including bye rounds), winner highlighting, champion banner, and read-only spectator mode across Standings and Fixtures tabs.
+- **QR Code & 6-Box PIN Handover / Team Invites**: Upgraded `Hand Over Scoring`, `Join as Scorer`, `Invite to Team`, and `Join Team` sheets with scannable QR codes (`CreaseQrCodeCard`), 6-box auto-submit PIN entry (`CreasePinCodeInput`), and `?scorer-code=` / `crease://join-scorer/` deep links with Google Play install fallback on the live web scorecard.
+- **Combined Opening Players Sheet**: Consolidated Ball 1 setup (`showOpeningPlayersSheet`) so Striker, Non-Striker, and Opening Bowler are confirmed in one step before recording the first delivery (runs, extras, or wickets).
+- **Offline Bundled Fonts & Disk-Cached Avatars**: Bundled `Barlow` and `Plus Jakarta Sans` font assets offline (`allowRuntimeFetching = false`) and migrated network avatars/logos to `CachedNetworkImage`.
+
+### Changed
+- **Touch Ergonomics, Chart Accessibility & Web Scorecard**: Expanded interactive targets to `>= 48dp`, added dynamic `Semantics` labels and RTL mirroring on Worm/Manhattan charts, locked tab swiping during chart scrubbing, respected reduced-motion preferences, and updated `docs/index.html` with dark-mode WCAG AA contrast and mobile stacking.
+- **Unified Sheets, Toasts & Virtualized Lists**: Standardized all modal sheets on `showCreaseSheet`, replaced stacked `SnackBar`s with de-stacked `showCreaseToast`, virtualized long Overs, Matches, Search, and Squad lists, and paused Live tab polling when offstage.
+
+### Fixed
+- **Security & Input Hardening**: Enforced magic-byte validation and a 2 MB cap on avatar uploads, and enforced name length limits.
+- **Overflow, Lifecycle & Contrast Fixes**: Resolved worst-case narrow-screen/200%-scale UI overflows and UTF-16 monogram crashes, disposed sheet `TextEditingController`s cleanly, fixed keyboard inset handling in `MatchTeamPickerSheet`, added offline error/retry states in Search, prevented locked-tree `setState` on mid-scrub chart unmount, and fixed dark-mode button foreground contrast.
+
 ## 1.6.0+8 — 2026-12-23
 
 ### Added
